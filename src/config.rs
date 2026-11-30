@@ -267,7 +267,7 @@ pub struct Config {
     pub card_sound_volume: u32,
     /// The snapshot's keyboard shortcut, pressed anywhere ("Control+Shift+KeyS", "F8"; "" = none).
     pub snap_hotkey: String,
-    /// local | deepl | azure | google | libre | claude | openai
+    /// local | deepl | azure | google | libre | claude | openai | gemini
     pub engine: String,
     /// VI Translator's ready translations first (the shared pack downloaded for the game: reviewed
     /// lines, shown at once); a line it hasn't goes to `engine`. Off: the pack isn't used, and every
@@ -294,6 +294,9 @@ pub struct Config {
     /// ChatGPT (OpenAI API)
     pub openai_key: String,
     pub openai_model: String,
+    /// Gemini (Google AI Studio)
+    pub gemini_key: String,
+    pub gemini_model: String,
     /// Claude and ChatGPT only: msa | egyptian | gulf | levantine | saudi
     pub dialect: String,
     /// Claude and ChatGPT only: the player's own notes added to the prompt (names, terms, tone).
@@ -408,6 +411,10 @@ pub struct Config {
     pub shown: std::collections::BTreeMap<String, Shown>,
     /// The home-network page may switch the overlays, the live translations and what is shown.
     pub lan_control: bool,
+    /// How many lines a connected TV shows in each area that keeps a conversation (see
+    /// `live::keeps_older`): the newest, and above it the ones just before it, smaller and lighter
+    /// (1 = the newest alone). 1 to `live::OLDER_KEEP` + 1.
+    pub tv_lines: u32,
     /// The home-network page can take snapshots too.
     pub snap_lan: bool,
     /// What covers the English under a translation: "blur" (the picture, blurred) or "solid".
@@ -926,6 +933,8 @@ impl Default for Config {
             claude_model: "claude-haiku-5-5".into(),
             openai_key: String::new(),
             openai_model: "gpt-6-luna".into(),
+            gemini_key: String::new(),
+            gemini_model: "gemini-3.5-flash-lite".into(),
             dialect: "msa".into(),
             llm_notes: String::new(),
             interval_ms: DEFAULT_TIMING.interval_ms,
@@ -976,6 +985,7 @@ impl Default for Config {
             snap_gemini_key: String::new(),
             shown: cover_shown(),
             lan_control: true,
+            tv_lines: 1,
             snap_save: true,
             snap_lan: true,
             snap_style: "blur".into(),
@@ -1429,7 +1439,7 @@ impl Config {
     /// to windows other than the main one, and in events (any window can listen to those).
     pub fn redacted(&self) -> Config {
         let mut c = self.clone();
-        for s in [&mut c.deepl_key, &mut c.azure_key, &mut c.google_key, &mut c.libre_key, &mut c.claude_key, &mut c.openai_key, &mut c.snap_azure_key, &mut c.snap_gemini_key, &mut c.obs_password, &mut c.install_id] {
+        for s in [&mut c.deepl_key, &mut c.azure_key, &mut c.google_key, &mut c.libre_key, &mut c.claude_key, &mut c.openai_key, &mut c.gemini_key, &mut c.snap_azure_key, &mut c.snap_gemini_key, &mut c.obs_password, &mut c.install_id] {
             s.clear();
         }
         c

@@ -78,7 +78,7 @@ fn rank(source: &str) -> u8 {
     match source {
         "reviewed" => 6,
         "phrasebook" => 5,
-        "claude" | "openai" => 4,
+        "claude" | "openai" | "gemini" => 4,
         "deepl" | "azure" | "google" => 3,
         "libre" => 2,
         _ => 1, // local model

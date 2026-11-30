@@ -1,4 +1,4 @@
-// Made by tools/legacy-tv-page/build.mjs from web/tv.html and web/common.js (sha256 793c7de7e90d3c83cb55a36cac3d3c0b598fced592e2c5970e68ad2de1307ed5): don't edit by hand
+// Made by tools/legacy-tv-page/build.mjs from web/tv.html and web/common.js (sha256 75884b766ef7d49ae9d1a632f7ea3e7855bee135a92699eebe1e7300cad9283c): don't edit by hand
 var _excluded = ["tail"];
 function _callSpread(a, e, l) { return a.apply(e, l); }
 function _toConsumableArray(r) { var a = _iterableToArray(r); return a === r ? _arrayLikeToArray(r) : a || _unsupportedIterableToArray(r) || _nonIterableSpread(); }
@@ -3100,6 +3100,52 @@ window.AS = function () {
     }
     return box.style.display !== "none";
   }
+  var OLDER_SCALE = 0.75;
+  function drawOlder(box, a, baseStyle, opts, ev, lines, k, sizeH, maxW) {
+    if (!lines || !lines.length || box.style.display === "none") return;
+    var L = look(a, styleOf(a, baseStyle), opts, ev && ev.text_box || null);
+    var style = Object.assign({}, L.style, {
+      bg_opacity: Math.min(L.style.bg_opacity, 0.5)
+    });
+    if (!box.style.position) box.style.position = "relative";
+    var wrap = document.createElement("div");
+    Object.assign(wrap.style, {
+      position: "absolute",
+      left: "50%",
+      bottom: "100%",
+      transform: "translateX(-50%)",
+      display: "flex",
+      flexDirection: "column",
+      alignItems: "center",
+      width: "max-content",
+      maxWidth: "".concat(Math.max(maxW, 60), "px"),
+      marginBottom: "".concat(2 * k, "px"),
+      pointerEvents: "none"
+    });
+    var _iterator35 = _createForOfIteratorHelper(lines),
+      _step35;
+    try {
+      for (_iterator35.s(); !(_step35 = _iterator35.n()).done;) {
+        var l = _step35.value;
+        if (!l || !l.segments || !l.segments.length) continue;
+        var row = document.createElement("div");
+        wrap.appendChild(row);
+        var px = matchedPx(a, l.line_h, sizeH);
+        renderBox(row, l.segments, style, k, (a.font_scale || 1) * OLDER_SCALE, "above_text", L.area, px * OLDER_SCALE, {
+          probe: true
+        });
+        Object.assign(row.style, {
+          opacity: "0.85",
+          transition: "none"
+        });
+      }
+    } catch (err) {
+      _iterator35.e(err);
+    } finally {
+      _iterator35.f();
+    }
+    box.appendChild(wrap);
+  }
   function placeUnderGameBox(box, gb, lineH, W, H, ox, oy) {
     var lh = lineH * H;
     Object.assign(box.style, {
@@ -3160,6 +3206,7 @@ window.AS = function () {
     coverLook: coverLook,
     followLook: followLook,
     drawLine: drawLine,
+    drawOlder: drawOlder,
     ridePlace: ridePlace,
     measureBox: measureBox,
     renderPhone: renderPhone

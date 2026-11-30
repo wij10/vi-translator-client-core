@@ -298,9 +298,73 @@ fn openai_text(v: &Value) -> Option<String> {
     Some(parts.iter().filter(|p| p["type"] == "output_text").filter_map(|p| p["text"].as_str()).collect())
 }
 
+/// USD per million tokens (input, output) for Google AI Studio Gemini models (standard tier).
+fn gemini_price(model: &str) -> (f64, f64) {
+    match model {
+        "gemini-2.5-flash-lite" => (0.10, 0.40),
+        "gemini-2.5-flash" => (0.30, 2.50),
+        "gemini-3.5-flash-lite" => (0.30, 2.50),
+        "gemini-3.8-flash" => (0.50, 3.00),
+        _ => (0.0, 0.0),
+    }
+}
+
+/// The text of a Gemini generateContent answer: non-thought text parts from the first candidate.
+/// None for a safety block / refusal.
+fn gemini_text(v: &Value) -> Option<String> {
+    if v["promptFeedback"]["blockReason"].as_str().is_some() {
+        return None;
+    }
+    let Some(cand) = v["candidates"].as_array().and_then(|c| c.first()) else {
+        return Some(String::new());
+    };
+    if matches!(cand["finishReason"].as_str(), Some("SAFETY" | "PROHIBITED_CONTENT" | "BLOCKLIST" | "RECITATION")) {
+        return None;
+    }
+    let text: String = cand["content"]["parts"]
+        .as_array()
+        .map(|parts| {
+            parts
+                .iter()
+                .filter(|p| p["thought"].as_bool() != Some(true))
+                .filter_map(|p| p["text"].as_str())
+                .collect()
+        })
+        .unwrap_or_default();
+    Some(text)
+}
+
+fn gemini_safety() -> Value {
+    json!([
+        { "category": "HARM_CATEGORY_HARASSMENT", "threshold": "BLOCK_NONE" },
+        { "category": "HARM_CATEGORY_HATE_SPEECH", "threshold": "BLOCK_NONE" },
+        { "category": "HARM_CATEGORY_SEXUALLY_EXPLICIT", "threshold": "BLOCK_NONE" },
+        { "category": "HARM_CATEGORY_DANGEROUS_CONTENT", "threshold": "BLOCK_NONE" },
+    ])
+}
+
+fn gemini_gen_config(model: &str, max_tokens: u32) -> Value {
+    let mut cfg = json!({ "maxOutputTokens": max_tokens });
+    if model.starts_with("gemini-2.5-flash") {
+        cfg["thinkingConfig"] = json!({ "thinkingBudget": 0 });
+    } else if model.starts_with("gemini-3") {
+        cfg["thinkingConfig"] = json!({ "thinkingLevel": "minimal" });
+    }
+    cfg
+}
+
+fn gemini_model_name(model: &str) -> Result<&str> {
+    let m = model.trim();
+    let m = if m.is_empty() { "gemini-3.5-flash-lite" } else { m };
+    if !m.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.')) {
+        bail!("invalid Gemini model name: {m}");
+    }
+    Ok(m)
+}
+
 /// The translators that are language models (one prompt with tags, a cost per line).
 pub fn is_llm(engine: &str) -> bool {
-    engine == "claude" || engine == "openai"
+    matches!(engine, "claude" | "openai" | "gemini")
 }
 
 pub struct Translator {
@@ -417,6 +481,8 @@ impl Translator {
             self.claude(cfg, line, phrases, icons)?
         } else if cfg.engine == "openai" {
             self.openai(cfg, line, phrases, icons)?
+        } else if cfg.engine == "gemini" {
+            self.gemini(cfg, line, phrases, icons)?
         } else {
             // Machine translators can't be trusted to keep markers, so translate the line without
             // the icons and put each icon back after the Arabic for the English word before it.
@@ -762,6 +828,30 @@ impl Translator {
         Ok(self.llm_reply(&ar, &colors, icons, line))
     }
 
+    /// Gemini (Google AI Studio): the Gemini generateContent API, with the same prompt as Claude
+    /// and ChatGPT. Sent directly to generativelanguage.googleapis.com with the user's API key.
+    fn gemini(&mut self, cfg: &Config, line: &str, phrases: &[(String, String)], icons: &[String]) -> Result<Segments> {
+        need(&cfg.gemini_key, "Gemini API key")?;
+        let (system, prompt, colors) = self.llm_prompt(cfg, line, phrases, icons);
+        let model = gemini_model_name(&cfg.gemini_model)?;
+        let body = json!({
+            "systemInstruction": { "parts": [{ "text": system }] },
+            "contents": [{ "role": "user", "parts": [{ "text": prompt }] }],
+            "generationConfig": gemini_gen_config(model, 512),
+            "safetySettings": gemini_safety(),
+        });
+        let url = format!("https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent");
+        let req = self.http.post(url).header("x-goog-api-key", cfg.gemini_key.trim());
+        let v = self.post_json(req.json(&body))?;
+
+        let (pin, pout) = gemini_price(model);
+        let usage = &v["usageMetadata"];
+        let out_toks = usage["candidatesTokenCount"].as_f64().unwrap_or(0.0) + usage["thoughtsTokenCount"].as_f64().unwrap_or(0.0);
+        self.cost_usd += (usage["promptTokenCount"].as_f64().unwrap_or(0.0) * pin + out_toks * pout) / 1e6;
+        let Some(ar) = gemini_text(&v) else { return Ok(Vec::new()) };
+        Ok(self.llm_reply(&ar, &colors, icons, line))
+    }
+
     /// Snapshots with Claude or ChatGPT: the whole picture (a JPEG, base64) and the text blocks the
     /// app read on it (number, English), in one request. The model sees where each block is and what is
     /// around it, fixes what OCR misread, and answers each block's translation by its number. Blocks it
@@ -809,6 +899,29 @@ impl Translator {
             let (pin, pout) = openai_price(model);
             self.cost_usd += (v["usage"]["input_tokens"].as_f64().unwrap_or(0.0) * pin + v["usage"]["output_tokens"].as_f64().unwrap_or(0.0) * pout) / 1e6;
             openai_text(&v).unwrap_or_default()
+        } else if cfg.engine == "gemini" {
+            need(&cfg.gemini_key, "Gemini API key")?;
+            let model = gemini_model_name(&cfg.gemini_model)?;
+            let body = json!({
+                "systemInstruction": { "parts": [{ "text": system }] },
+                "contents": [{ "role": "user", "parts": [
+                    { "inlineData": { "mimeType": "image/jpeg", "data": jpeg_b64 } },
+                    { "text": prompt },
+                ]}],
+                "generationConfig": gemini_gen_config(model, 8192),
+                "safetySettings": gemini_safety(),
+            });
+            let url = format!("https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent");
+            let req = self.http.post(url).header("x-goog-api-key", cfg.gemini_key.trim());
+            let v = self.post_json(req.json(&body))?;
+            let (pin, pout) = gemini_price(model);
+            let usage = &v["usageMetadata"];
+            let out_toks = usage["candidatesTokenCount"].as_f64().unwrap_or(0.0) + usage["thoughtsTokenCount"].as_f64().unwrap_or(0.0);
+            self.cost_usd += (usage["promptTokenCount"].as_f64().unwrap_or(0.0) * pin + out_toks * pout) / 1e6;
+            let Some(ar) = gemini_text(&v) else {
+                bail!("the model declined to translate this picture");
+            };
+            ar
         } else {
             need(&cfg.claude_key, "Anthropic API key")?;
             let model = cfg.claude_model.trim();
@@ -1410,7 +1523,31 @@ mod openai_tests {
     fn prices_and_kinds() {
         assert_eq!(openai_price("gpt-6-luna"), (0.10, 0.50));
         assert_eq!(openai_price("something-else"), (0.0, 0.0));
-        assert!(is_llm("openai") && is_llm("claude") && !is_llm("deepl"));
+        assert!(is_llm("openai") && is_llm("claude") && is_llm("gemini") && !is_llm("deepl"));
+    }
+
+    #[test]
+    fn gemini_reads_text_and_skips_thoughts_and_blocks() {
+        let v = json!({
+            "candidates": [{
+                "content": {
+                    "parts": [
+                        { "text": "thinking...", "thought": true },
+                        { "text": "กด <b1/> เพื่อกระโดด" }
+                    ]
+                },
+                "finishReason": "STOP"
+            }]
+        });
+        assert_eq!(gemini_text(&v).as_deref(), Some("กด <b1/> เพื่อกระโดด"));
+        let blocked = json!({ "candidates": [{ "finishReason": "SAFETY" }] });
+        assert_eq!(gemini_text(&blocked), None);
+        let prompt_blocked = json!({ "promptFeedback": { "blockReason": "SAFETY" } });
+        assert_eq!(gemini_text(&prompt_blocked), None);
+        assert_eq!(gemini_text(&json!({})).as_deref(), Some(""));
+        assert_eq!(gemini_price("gemini-3.5-flash-lite"), (0.30, 2.50));
+        assert_eq!(gemini_price("gemini-2.5-flash-lite"), (0.10, 0.40));
+        assert_eq!(gemini_price("other"), (0.0, 0.0));
     }
 
     #[test]

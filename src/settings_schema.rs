@@ -79,12 +79,13 @@ fn engines() -> Value {
         { "id": "libre", "name": "LibreTranslate", "badge": "Free / self-hosted", "about": "Open source. Use your own server or a hosted one." },
         { "id": "claude", "name": "Claude (Anthropic)", "badge": "≈ $1 per game", "about": "Best with slang, jokes and context. Can use a dialect. Paid per use." },
         { "id": "openai", "name": "ChatGPT (OpenAI)", "badge": "≈ $1 per game", "about": "Natural translations with context, like Claude. Can use a dialect. Paid per use." },
+        { "id": "gemini", "name": "Gemini (Google AI Studio)", "badge": "Free tier", "about": "Fast, natural translations with context. Free tier available with a Google AI Studio key." },
     ])
 }
 
 /// Each translation service's own settings (its key, model …), shown under the chosen one.
 fn engine_fields() -> Value {
-    let llm = json!(["claude", "openai"]);
+    let llm = json!(["claude", "openai", "gemini"]);
     json!([
         { "key": "deepl_key", "kind": "password", "label": "DeepL API key", "help": "Free keys end in :fx", "when": when("engine", json!(["deepl"])) },
         { "key": "azure_key", "kind": "password", "label": "Azure Translator key", "when": when("engine", json!(["azure"])) },
@@ -98,6 +99,14 @@ fn engine_fields() -> Value {
         { "key": "openai_key", "kind": "password", "label": "OpenAI API key", "when": when("engine", json!(["openai"])) },
         { "key": "openai_model", "kind": "select", "label": "Model", "when": when("engine", json!(["openai"])),
           "options": opts(&[("gpt-6-luna", "GPT-6 Luna — cheapest, fast"), ("gpt-6.1-terra", "GPT-6.1 Terra — better"), ("gpt-6.2-sol", "GPT-6.2 Sol — best, ~20× Luna's price")]) },
+        { "key": "gemini_key", "kind": "password", "label": "Gemini API key", "help": "From Google AI Studio (aistudio.google.com). Sent directly to Google.", "when": when("engine", json!(["gemini"])) },
+        { "key": "gemini_model", "kind": "select", "label": "Model", "when": when("engine", json!(["gemini"])),
+          "options": opts(&[
+              ("gemini-3.5-flash-lite", "Gemini 3.5 Flash-Lite — fastest, free tier"),
+              ("gemini-3.8-flash", "Gemini 3.8 Flash — better"),
+              ("gemini-2.5-flash-lite", "Gemini 2.5 Flash-Lite — cheapest paid"),
+              ("gemini-2.5-flash", "Gemini 2.5 Flash — balanced"),
+          ]) },
         // (the Arabic variety only applies to Arabic)
         { "key": "dialect", "kind": "select", "label": "Arabic variety", "options": opts(DIALECTS),
           "when": [{ "key": "engine", "in": llm }, { "key": "target_lang", "in": ["ar"] }] },
@@ -346,12 +355,13 @@ fn raw() -> Value {
             { "id": "gemini-image", "name": "Gemini (Nano Banana) — redraws the picture in the language" },
             { "id": "azure-image", "name": "Azure image translation — picture in, picture out" },
         ],
-        "snap_reads_picture": ["claude", "openai"],
+        "snap_reads_picture": ["claude", "openai", "gemini"],
         "snap_help": {
             "gemini-image": "Google's image model redraws the whole picture with its text in the language: the most natural look. It can change small details (an icon, a number, a car), takes 10–30 s and Google bills about $0.03–0.13 per picture. Needs a Gemini API key from Google AI Studio.",
             "azure-image": "Azure redraws the picture with the translation. Needs an Azure Translator resource with its own endpoint (https://<name>.cognitiveservices.azure.com) and its key. Billed by Azure per picture.",
             "claude": "The picture and the text the app found go to the model in one request: it fixes misread words and translates with the whole screen as context. Uses the key and model from the Translator tab.",
             "openai": "The picture and the text the app found go to the model in one request: it fixes misread words and translates with the whole screen as context. Uses the key and model from the Translator tab.",
+            "gemini": "The picture and the text the app found go to the model in one request: it fixes misread words and translates with the whole screen as context. Uses the key and model from the Translator tab.",
             "": "Each piece of text is translated on its own, the translation memory first, so the game's words match the subtitles.",
         },
         "content_groups": content_groups,
@@ -582,7 +592,7 @@ mod tests {
     fn the_engines_and_their_fields() {
         let s = schema(Platform::Desktop);
         let ids: Vec<&str> = s["engines"].as_array().unwrap().iter().map(|e| e["id"].as_str().unwrap()).collect();
-        assert_eq!(ids, ["local", "deepl", "azure", "google", "libre", "claude", "openai"]);
+        assert_eq!(ids, ["local", "deepl", "azure", "google", "libre", "claude", "openai", "gemini"]);
         // every engine but the offline one has a field, each field an engine
         for id in &ids[1..] {
             assert!(items(&s, "engine_fields").iter().any(|f| f["when"][0]["in"].as_array().unwrap().iter().any(|e| e == id)), "{id}");
