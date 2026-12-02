@@ -25,6 +25,143 @@ pub trait TextEngine {
     fn ready(&self) -> bool {
         true
     }
+    /// The words of lines whose places are known already (`rows`: x, y, w, h in the picture), read without looking
+    /// for text first: None when the engine can't (only a reader with a recognizer of its own, PaddleOCR's, can).
+    fn read_rows(&self, _bgra: &[u8], _w: u32, _h: u32, _rows: &[(u32, u32, u32, u32)]) -> Option<Result<Vec<RawWord>>> {
+        None
+    }
+}
+
+/// A text line's height as the system's readers give it, from its letters' top to their baseline (`row_letters`).
+const ROW_LINE_HEIGHT: f64 = 1.2;
+
+/// The light letters in a row of the crop (one of `subtitle_rows`): where their top is (crop pixels) and how far
+/// they go down to their baseline — not the tails of a g, p or y, whose few lit pixels go on below it.
+fn row_letters(crop: &Crop, (x0, y0, rw, rh): (u32, u32, u32, u32)) -> Option<(f64, f64)> {
+    let lum = |x: u32, y: u32| {
+        let i = ((y * crop.w + x) * 4) as usize;
+        (crop.rgba[i] as u32 * 299 + crop.rgba[i + 1] as u32 * 587 + crop.rgba[i + 2] as u32 * 114) / 1000
+    };
+    let (x1, y1) = ((x0 + rw).min(crop.w), (y0 + rh).min(crop.h));
+    let counts: Vec<u32> = (y0..y1).map(|y| (x0..x1).filter(|&x| lum(x, y) >= 165).count() as u32).collect();
+    let peak = *counts.iter().max()?;
+    let top = counts.iter().position(|&c| c >= 4)?;
+    let base = counts.iter().rposition(|&c| c * 4 >= peak)?;
+    (base >= top && peak >= 4).then(|| ((y0 as usize + top) as f64, (base + 1 - top) as f64))
+}
+
+/// The rows of light text on a dark ground in a crop (GTA VI's subtitles on their see-through box): rows of pixels
+/// with light ones on them, a line's height (`min_h`..`max_h` px), as wide as their light pixels go (the widest run
+/// of them, a gap of three line heights ending it), on a dark ground. Bottom line first.
+pub fn subtitle_rows(crop: &Crop, min_h: u32, max_h: u32) -> Vec<(u32, u32, u32, u32)> {
+    let (w, h) = (crop.w, crop.h);
+    if w < 16 || h < 8 {
+        return Vec::new();
+    }
+    let lum = |x: u32, y: u32| {
+        let i = ((y * w + x) * 4) as usize;
+        (crop.rgba[i] as u32 * 299 + crop.rgba[i + 1] as u32 * 587 + crop.rgba[i + 2] as u32 * 114) / 1000
+    };
+    let light = |x: u32, y: u32| lum(x, y) >= 165;
+    let counts: Vec<u32> = (0..h).map(|y| (0..w).step_by(2).filter(|&x| light(x, y)).count() as u32).collect();
+    let mut rows = Vec::new();
+    let mut y = 0;
+    while y < h {
+        if counts[y as usize] < 4 {
+            y += 1;
+            continue;
+        }
+        // (a gap of two rows inside a line: between a letter's dot and its body)
+        let y0 = y;
+        let mut y1 = y;
+        let mut gap = 0;
+        while y < h && gap <= 2 {
+            if counts[y as usize] >= 4 {
+                y1 = y;
+                gap = 0;
+            } else {
+                gap += 1;
+            }
+            y += 1;
+        }
+        let lh = y1 + 1 - y0;
+        if lh < min_h || lh > max_h {
+            continue;
+        }
+        // its light columns, in runs; the widest run (by light pixels) is the line
+        let cols: Vec<u32> = (0..w).map(|x| (y0..=y1).filter(|&yy| light(x, yy)).count() as u32).collect();
+        let mut runs: Vec<(u32, u32, u32)> = Vec::new();
+        let mut x = 0;
+        while x < w {
+            if cols[x as usize] == 0 {
+                x += 1;
+                continue;
+            }
+            let (x0, mut x1, mut n, mut gap) = (x, x, 0u32, 0u32);
+            while x < w && gap <= 3 * lh {
+                if cols[x as usize] > 0 {
+                    x1 = x;
+                    n += cols[x as usize];
+                    gap = 0;
+                } else {
+                    gap += 1;
+                }
+                x += 1;
+            }
+            runs.push((x0, x1, n));
+        }
+        let Some(&(x0, x1, _)) = runs.iter().max_by_key(|r| r.2) else { continue };
+        if x1 - x0 < 2 * lh {
+            continue;
+        }
+        // on a dark ground: the line's box mostly dark
+        let mut ground: Vec<u32> = Vec::new();
+        for yy in (y0..=y1).step_by(2) {
+            for xx in (x0..=x1).step_by(3) {
+                ground.push(lum(xx, yy));
+            }
+        }
+        ground.sort_unstable();
+        if ground[ground.len() / 2] > 100 {
+            continue;
+        }
+        let (px, py) = (lh / 2, lh / 4 + 1);
+        let rx0 = x0.saturating_sub(px);
+        let ry0 = y0.saturating_sub(py);
+        rows.push((rx0, ry0, (x1 + px).min(w - 1) - rx0, (y1 + py).min(h - 1) - ry0));
+    }
+    rows.reverse();
+    rows
+}
+
+/// This build has the phones' reader for the game's pages (`phone_pages`): PaddleOCR, on 64-bit Android
+/// and iOS.
+pub const HAS_PAGES_READER: bool = cfg!(feature = "paddle");
+
+/// A reader for the game's pages the app turns on (getting it ready the first time: downloading its
+/// models, loading them) or off.
+pub trait PagesSwitch: Send + Sync {
+    /// `status` hears what it's doing (downloading, ready, unavailable) when it is got ready.
+    fn set(&self, on: bool, status: Box<dyn Fn(String) + Send>);
+}
+
+/// The phones' accurate reader for the game's pages (PaddleOCR, its models kept under `data_dir`) when
+/// this build has one: its engine (for `Ocr::with_pages`; not ready until it's on and loaded) and its
+/// switch. Off until it's switched on.
+pub fn phone_pages(data_dir: &std::path::Path) -> Option<(Box<dyn TextEngine + Send>, std::sync::Arc<dyn PagesSwitch>)> {
+    #[cfg(feature = "paddle")]
+    {
+        use crate::ocr_paddle::{Engine, PHONE, Reader, models_dir};
+        // (two threads: the stream's decoding and drawing keep the others)
+        let reader = Reader::new(&PHONE, models_dir(data_dir, &PHONE), 2);
+        reader.set_on(false);
+        return Some((Box::new(Engine(reader.clone())), reader));
+    }
+    #[cfg(not(feature = "paddle"))]
+    {
+        let _ = data_dir;
+        None
+    }
 }
 
 /// A reading's words as its lines, each as it lies: a line runs from its first word's middle to its last
@@ -115,6 +252,25 @@ pub struct Word {
     pub line: u32,
 }
 
+/// The game pages' readers as the player chose them on their switches (`Config::page_readers`; set by the engine
+/// before it reads a frame): None until then (a page read as the host made its `Ocr`).
+static PAGE_READERS: std::sync::RwLock<Option<std::collections::BTreeMap<String, String>>> = std::sync::RwLock::new(None);
+
+thread_local! {
+    /// The page being read now: the reader for the parts its script asks the accurate one for (a map place's box).
+    /// 0: the accurate one (the default), 1: the system's (the page set to it), 2: PaddleOCR.
+    static PART_READER: std::cell::Cell<u8> = const { std::cell::Cell::new(0) };
+}
+
+/// The game page switches whose text is read on its own (`f.ocr`'s `part`), not with the rest of its page: GTA VI's
+/// map's objective card and place box (the pause menu is one page of many switches). Their reader is theirs alone.
+pub const OWN_READER_PARTS: [&str; 2] = ["pause_map", "pause_map_box"];
+
+/// The game pages' readers as chosen, by their switch's id.
+pub fn set_page_readers(readers: std::collections::BTreeMap<String, String>) {
+    *PAGE_READERS.write().unwrap() = Some(readers);
+}
+
 pub struct Ocr {
     engine: Box<dyn TextEngine>,
     /// An accurate reader that needs one pass only (PaddleOCR): `recognize` and `read_screen` read once.
@@ -122,19 +278,112 @@ pub struct Ocr {
     /// The reader for the game's pages, when the host has a more accurate one than for the subtitles
     /// (see `pages`).
     pages: Option<Box<Ocr>>,
+    /// The accurate reader only where a page asks for it (`page_script`): the phones', where it takes a
+    /// second or more for a whole page.
+    pages_where_asked: bool,
 }
 
 impl Ocr {
     /// Reading with the host's recognizer.
     pub fn with_engine(engine: Box<dyn TextEngine>) -> Self {
-        Self { engine, one_pass: false, pages: None }
+        Self { engine, one_pass: false, pages: None, pages_where_asked: false }
     }
 
     /// And a more accurate reader for the game's pages and snapshots (slower: read only when a page is
     /// read, not every frame). It reads once, as it is: no second or third pass.
     pub fn with_pages(mut self, engine: Box<dyn TextEngine>) -> Self {
-        self.pages = Some(Box::new(Ocr { engine, one_pass: true, pages: None }));
+        self.pages = Some(Box::new(Ocr { engine, one_pass: true, pages: None, pages_where_asked: false }));
         self
+    }
+
+    /// The same, but the game's pages read with this reader except the parts that ask for the accurate one
+    /// (a map place's box, the help box, the phone's chats and message bubble): the phones, where the accurate
+    /// one takes a second or more for a whole page.
+    pub fn with_pages_where_asked(self, engine: Box<dyn TextEngine>) -> Self {
+        Self { pages_where_asked: true, ..self.with_pages(engine) }
+    }
+
+    /// The reader a game's pages script reads with: the accurate one (`pages`), or this one where the accurate
+    /// one is kept to the parts that ask for it (`with_pages_where_asked`).
+    pub fn page_script(&self) -> &Ocr {
+        if self.pages_where_asked { self } else { self.pages() }
+    }
+
+    /// The words of the given rows of the crop (see `subtitle_rows`), read by the engine's recognizer alone, the
+    /// rows' places taken as found: None when the engine has no recognizer of its own.
+    pub fn recognize_rows(&self, crop: &Crop, rows: &[(u32, u32, u32, u32)]) -> Option<Vec<Word>> {
+        let mut bgra = crop.rgba.clone();
+        for p in bgra.chunks_exact_mut(4) {
+            p.swap(0, 2);
+        }
+        let got = self.engine.read_rows(&bgra, crop.w, crop.h, rows)?.ok()?;
+        // (each row's letters: from their top to their baseline)
+        let letters: Vec<Option<(f64, f64)>> = rows.iter().map(|&r| row_letters(crop, r)).collect();
+        Some(
+            got.into_iter()
+                // (each word as tall as the system's readers make a line of those letters: its letters' top to baseline
+                // × 1.2, as Windows' words measure on GTA VI's subtitles. The row's whole height — cut with a quarter of a
+                // line above and below — drew the translation a size bigger; its lit rows alone a size smaller, and
+                // smaller still on a line without a g, p or y going down)
+                .map(|r| {
+                    let (h, y) = match letters.get(r.line as usize).copied().flatten() {
+                        Some((top, cap)) => {
+                            let h = cap * ROW_LINE_HEIGHT;
+                            (h, top - (h - cap) / 2.0)
+                        }
+                        None => {
+                            let inner = ((r.h - 2.0) / 1.5).max(1.0);
+                            (inner, r.y + (r.h - inner) / 2.0)
+                        }
+                    };
+                    Word { text: r.text, rect: (r.x.max(0.0) as u32, y.max(0.0) as u32, r.w.max(1.0) as u32, h.round().max(1.0) as u32), line: r.line }
+                })
+                .collect(),
+        )
+    }
+
+    /// The reader a page whose switches are `switches` is read with: PaddleOCR when one of them is set to it, the
+    /// system's otherwise (the parts its script asks the accurate reader for keep PaddleOCR unless the page is set
+    /// to the system's reader). Before the engine set the readers: as `page_script`.
+    pub fn for_page(&self, switches: &[&str]) -> &Ocr {
+        let readers = PAGE_READERS.read().unwrap();
+        let Some(m) = readers.as_ref() else {
+            PART_READER.with(|p| p.set(0));
+            return self.page_script();
+        };
+        let chosen: Vec<&str> = switches.iter().filter(|s| !OWN_READER_PARTS.contains(s)).filter_map(|s| m.get(*s).map(String::as_str)).collect();
+        let (part, ocr) = if chosen.contains(&"paddle") {
+            (2, self.pages())
+        } else if chosen.contains(&"system") {
+            (1, self)
+        } else {
+            (0, self)
+        };
+        PART_READER.with(|p| p.set(part));
+        ocr
+    }
+
+    /// The reader for a part a page script asks the accurate reader for (the map's place box): the accurate one
+    /// unless its page is set to the system's reader.
+    pub fn for_asked_part(&self) -> &Ocr {
+        if PART_READER.with(|p| p.get()) == 1 { self } else { self.pages() }
+    }
+
+    /// The reader for a part of a page with a switch of its own (the map's objective card, its place box, the
+    /// card of a place looked for): PaddleOCR unless that switch is set to the system's reader.
+    pub fn for_own_part(&self, part: &str) -> &Ocr {
+        let system = PAGE_READERS.read().unwrap().as_ref().is_some_and(|m| m.get(part).is_some_and(|v| v == "system"));
+        if system { self } else { self.pages() }
+    }
+
+    /// Whether this is the accurate reader (PaddleOCR), not the system's.
+    pub fn is_accurate(&self) -> bool {
+        self.one_pass
+    }
+
+    /// The accurate reader (`pages`) when `paddle`, else this one.
+    pub fn reader(&self, paddle: bool) -> &Ocr {
+        if paddle { self.pages() } else { self }
     }
 
     /// The reader for the game's pages: the accurate one when the host gave one and it's ready, else

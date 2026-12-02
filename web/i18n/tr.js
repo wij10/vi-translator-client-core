@@ -524,6 +524,8 @@ I18N.add("tr", {
   "The weapon and item wheel: its tabs, the selected item and its stats.": "Silah ve eşya çarkı: sekmeleri, seçili eşya ve özellikleri.",
   "Photo mode": "Fotoğraf modu",
   "The photo mode's panel: its settings and their descriptions.": "Fotoğraf modunun paneli: ayarları ve açıklamaları.",
+  "Looking for a place": "Yer arama",
+  "Looking round for places while driving or walking: the card of the place in view, its actions and the legend.": "Araç sürerken ya da yürürken çevrede yer arama: görünen yerin kartı, eylemleri ve açıklama.",
   // Xbox with the app's own player
   "Xbox (Microsoft's web player)": "Xbox (Microsoft'un web oynatıcısı)",
   "Xbox player": "Xbox oynatıcısı",
@@ -650,4 +652,9 @@ I18N.add("tr", {
   "Downloading the game pages' reader: {file} ...": "Oyun sayfaları okuyucusu indiriliyor: {file} ...",
   "Game pages' reader ready.": "Oyun sayfaları okuyucusu hazır.",
   "Game pages' reader unavailable: {error}": "Oyun sayfaları okuyucusu kullanılamıyor: {error}",
+  // Read areas, Game pages: each item's text reader
+  "Text reader": "Metin okuyucu",
+  "System reader (faster)": "Sistem okuyucusu (daha hızlı)",
+  "PaddleOCR (better quality)": "PaddleOCR (daha iyi kalite)",
+  "The phone's reader (faster)": "Telefonun okuyucusu (daha hızlı)",
 });

@@ -524,6 +524,8 @@ I18N.add("zh-Hans", {
   "The weapon and item wheel: its tabs, the selected item and its stats.": "武器和物品轮盘：其标签页、所选物品及其属性。",
   "Photo mode": "拍照模式",
   "The photo mode's panel: its settings and their descriptions.": "拍照模式的面板:各项设置及其说明。",
+  "Looking for a place": "寻找地点",
+  "Looking round for places while driving or walking: the card of the place in view, its actions and the legend.": "驾驶或步行时环顾四周寻找地点:所见地点的卡片、其操作和图例。",
   // Xbox with the app's own player
   "Xbox (Microsoft's web player)": "Xbox（Microsoft 网页播放器）",
   "Xbox player": "Xbox 播放器",
@@ -650,4 +652,9 @@ I18N.add("zh-Hans", {
   "Downloading the game pages' reader: {file} ...": "正在下载游戏页面识别器：{file} ...",
   "Game pages' reader ready.": "游戏页面识别器已就绪。",
   "Game pages' reader unavailable: {error}": "游戏页面识别器不可用：{error}",
+  // Read areas, Game pages: each item's text reader
+  "Text reader": "文字识别",
+  "System reader (faster)": "系统识别（更快）",
+  "PaddleOCR (better quality)": "PaddleOCR（质量更好）",
+  "The phone's reader (faster)": "手机识别（更快）",
 });

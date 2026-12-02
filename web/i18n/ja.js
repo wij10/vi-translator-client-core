@@ -524,6 +524,8 @@ I18N.add("ja", {
   "The weapon and item wheel: its tabs, the selected item and its stats.": "武器とアイテムのホイール：タブ、選択中のアイテムとその性能。",
   "Photo mode": "フォトモード",
   "The photo mode's panel: its settings and their descriptions.": "フォトモードのパネル:設定とその説明。",
+  "Looking for a place": "場所を探す",
+  "Looking round for places while driving or walking: the card of the place in view, its actions and the legend.": "運転中や徒歩中に周りを見回して場所を探す画面:表示中の場所のカード、その操作、凡例。",
   // Xbox with the app's own player
   "Xbox (Microsoft's web player)": "Xbox（Microsoft の Web プレーヤー）",
   "Xbox player": "Xbox プレーヤー",
@@ -650,4 +652,9 @@ I18N.add("ja", {
   "Downloading the game pages' reader: {file} ...": "ゲーム画面用の読み取りエンジンをダウンロード中: {file} ...",
   "Game pages' reader ready.": "ゲーム画面用の読み取りエンジンの準備ができました。",
   "Game pages' reader unavailable: {error}": "ゲーム画面用の読み取りエンジンを使えません: {error}",
+  // Read areas, Game pages: each item's text reader
+  "Text reader": "文字の読み取り",
+  "System reader (faster)": "システムの読み取り（速い）",
+  "PaddleOCR (better quality)": "PaddleOCR（高品質）",
+  "The phone's reader (faster)": "スマホの読み取り（速い）",
 });

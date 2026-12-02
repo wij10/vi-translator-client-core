@@ -524,6 +524,8 @@ I18N.add("pt-BR", {
   "The weapon and item wheel: its tabs, the selected item and its stats.": "A roda de armas e itens: suas abas, o item escolhido e suas estatísticas.",
   "Photo mode": "Modo foto",
   "The photo mode's panel: its settings and their descriptions.": "O painel do modo foto: suas configurações e descrições.",
+  "Looking for a place": "Procurar um lugar",
+  "Looking round for places while driving or walking: the card of the place in view, its actions and the legend.": "Olhar ao redor em busca de lugares enquanto dirige ou anda: o cartão do lugar à vista, suas ações e a legenda.",
   // Xbox with the app's own player
   "Xbox (Microsoft's web player)": "Xbox (player web da Microsoft)",
   "Xbox player": "Player do Xbox",
@@ -650,4 +652,9 @@ I18N.add("pt-BR", {
   "Downloading the game pages' reader: {file} ...": "Baixando o leitor das páginas do jogo: {file} ...",
   "Game pages' reader ready.": "Leitor das páginas do jogo pronto.",
   "Game pages' reader unavailable: {error}": "Leitor das páginas do jogo indisponível: {error}",
+  // Read areas, Game pages: each item's text reader
+  "Text reader": "Leitor de texto",
+  "System reader (faster)": "Leitor do sistema (mais rápido)",
+  "PaddleOCR (better quality)": "PaddleOCR (melhor qualidade)",
+  "The phone's reader (faster)": "Leitor do celular (mais rápido)",
 });

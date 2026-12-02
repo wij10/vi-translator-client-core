@@ -89,6 +89,9 @@ pub struct ScreenLayout {
     /// for a followed menu: where its content is, and its button row (frame fractions)
     pub content_rect: Option<Rect>,
     pub buttons_rect: Option<Rect>,
+    /// Read areas (their ids) that go on being read and drawn while this page is up, as they are when it
+    /// isn't: the map leaves the game's instruction at the bottom on screen ("Cut the power").
+    pub keep_areas: Vec<String>,
     /// a fine picture of the whole menu area when it was read (see `content_sig`)
     #[serde(skip)]
     pub content_sig: Vec<u8>,
@@ -123,6 +126,9 @@ pub struct Card {
     /// a twin of the game's box: the same width, at least its height, right under it (above it when there's no
     /// room under it), each part in its place (the map's info box)
     pub twin: bool,
+    /// where the twin's right edge goes (frame fraction), drawn left of something the game's box belongs to (the
+    /// marker of a place looked for, left of the game's card) at the game's box's height; 0: under the game's box
+    pub twin_right: f64,
     /// the band behind the heading (a CSS colour), darker than the rest of the box
     pub head_bg: String,
     /// a heading over the name (a mission's giver, "DUNK'S ROBBERY TIPS"), and its letter height

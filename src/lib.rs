@@ -18,6 +18,8 @@ pub mod live;
 pub mod memory;
 pub mod net;
 pub mod ocr;
+#[cfg(feature = "paddle")]
+pub mod ocr_paddle;
 pub mod pagescript;
 pub mod perf;
 pub mod phone;
@@ -25,6 +27,7 @@ pub mod phone_read;
 /// the game's own emojis, to tell which one a phone's picture is (phone_read.rs)
 mod emoji_refs;
 pub mod chat;
+pub mod helpbox;
 pub mod phrasebook;
 pub mod phrases;
 pub mod screens;

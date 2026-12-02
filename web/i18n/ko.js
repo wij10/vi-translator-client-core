@@ -524,6 +524,8 @@ I18N.add("ko", {
   "The weapon and item wheel: its tabs, the selected item and its stats.": "무기와 아이템 휠: 탭, 선택한 아이템과 그 능력치.",
   "Photo mode": "사진 모드",
   "The photo mode's panel: its settings and their descriptions.": "사진 모드 패널: 설정과 그 설명.",
+  "Looking for a place": "장소 찾기",
+  "Looking round for places while driving or walking: the card of the place in view, its actions and the legend.": "운전하거나 걷는 중 주변을 둘러보며 장소 찾기: 보이는 장소의 카드, 그 동작, 범례.",
   // Xbox with the app's own player
   "Xbox (Microsoft's web player)": "Xbox (Microsoft 웹 플레이어)",
   "Xbox player": "Xbox 플레이어",
@@ -650,4 +652,9 @@ I18N.add("ko", {
   "Downloading the game pages' reader: {file} ...": "게임 페이지 판독기 다운로드 중: {file} ...",
   "Game pages' reader ready.": "게임 페이지 판독기 준비 완료.",
   "Game pages' reader unavailable: {error}": "게임 페이지 판독기를 사용할 수 없음: {error}",
+  // Read areas, Game pages: each item's text reader
+  "Text reader": "텍스트 판독기",
+  "System reader (faster)": "시스템 판독기(빠름)",
+  "PaddleOCR (better quality)": "PaddleOCR(더 나은 품질)",
+  "The phone's reader (faster)": "휴대폰 판독기(빠름)",
 });

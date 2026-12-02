@@ -532,6 +532,8 @@ I18N.add("ar", {
   "The weapon and item wheel: its tabs, the selected item and its stats.": "عجلة الأسلحة والأغراض: تبويباتها، والغرض المحدد ومواصفاته.",
   "Photo mode": "وضع التصوير",
   "The photo mode's panel: its settings and their descriptions.": "لوحة وضع التصوير: إعداداتها وشروحها.",
+  "Looking for a place": "البحث عن مكان",
+  "Looking round for places while driving or walking: the card of the place in view, its actions and the legend.": "التلفّت بحثًا عن الأماكن أثناء القيادة أو المشي: بطاقة المكان المعروض وإجراءاته ودليل الأزرار.",
   // Xbox with the app's own player
   "Xbox (Microsoft's web player)": "Xbox (مشغّل الويب من Microsoft)",
   "Xbox player": "مشغّل Xbox",
@@ -658,4 +660,9 @@ I18N.add("ar", {
   "Downloading the game pages' reader: {file} ...": "جارٍ تنزيل قارئ صفحات اللعبة: {file} ...",
   "Game pages' reader ready.": "قارئ صفحات اللعبة جاهز.",
   "Game pages' reader unavailable: {error}": "قارئ صفحات اللعبة غير متاح: {error}",
+  // Read areas, Game pages: each item's text reader
+  "Text reader": "قارئ النص",
+  "System reader (faster)": "قارئ النظام (أسرع)",
+  "PaddleOCR (better quality)": "PaddleOCR (جودة أفضل)",
+  "The phone's reader (faster)": "قارئ الهاتف (أسرع)",
 });

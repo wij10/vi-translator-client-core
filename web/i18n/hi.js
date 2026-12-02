@@ -524,6 +524,8 @@ I18N.add("hi", {
   "The weapon and item wheel: its tabs, the selected item and its stats.": "हथियार और सामान का पहिया: उसके टैब, चुना गया सामान और उसके आँकड़े।",
   "Photo mode": "फ़ोटो मोड",
   "The photo mode's panel: its settings and their descriptions.": "फ़ोटो मोड का पैनल: उसकी सेटिंग्स और उनके विवरण।",
+  "Looking for a place": "जगह ढूँढना",
+  "Looking round for places while driving or walking: the card of the place in view, its actions and the legend.": "गाड़ी चलाते या पैदल चलते समय आसपास जगहें ढूँढना: दिख रही जगह का कार्ड, उसके काम और बटनों की सूची।",
   // Xbox with the app's own player
   "Xbox (Microsoft's web player)": "Xbox (Microsoft का वेब प्लेयर)",
   "Xbox player": "Xbox प्लेयर",
@@ -650,4 +652,9 @@ I18N.add("hi", {
   "Downloading the game pages' reader: {file} ...": "गेम पेजों का रीडर डाउनलोड हो रहा है: {file} ...",
   "Game pages' reader ready.": "गेम पेजों का रीडर तैयार है।",
   "Game pages' reader unavailable: {error}": "गेम पेजों का रीडर उपलब्ध नहीं: {error}",
+  // Read areas, Game pages: each item's text reader
+  "Text reader": "टेक्स्ट रीडर",
+  "System reader (faster)": "सिस्टम रीडर (तेज़)",
+  "PaddleOCR (better quality)": "PaddleOCR (बेहतर गुणवत्ता)",
+  "The phone's reader (faster)": "फ़ोन का रीडर (तेज़)",
 });

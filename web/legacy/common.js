@@ -1,4 +1,4 @@
-// Made by tools/legacy-tv-page/build.mjs from web/tv.html and web/common.js (sha256 75884b766ef7d49ae9d1a632f7ea3e7855bee135a92699eebe1e7300cad9283c): don't edit by hand
+// Made by tools/legacy-tv-page/build.mjs from web/tv.html and web/common.js (sha256 d12e47aa7c6d0742927b6ede6e654efbc5c43ed5d73e242ff108ab1bbc041886): don't edit by hand
 var _excluded = ["tail"];
 function _callSpread(a, e, l) { return a.apply(e, l); }
 function _toConsumableArray(r) { var a = _iterableToArray(r); return a === r ? _arrayLikeToArray(r) : a || _unsupportedIterableToArray(r) || _nonIterableSpread(); }
@@ -377,6 +377,39 @@ window.AS = function () {
       });
       return "<span style=\"white-space:nowrap\">".concat(imgs.join(""), "</span>").concat(/\s$/.test(run) ? " " : "");
     });
+  }
+  function renderHelp(root, Hb) {
+    var W = root.clientWidth,
+      H = root.clientHeight;
+    if (!Hb || !Hb.ar || !W || !H) return;
+    var k = H / 1080;
+    var gx = Hb.rect[0] * W,
+      gy = Hb.rect[1] * H,
+      gw = Hb.rect[2] * W,
+      gh = Hb.rect[3] * H;
+    var pitch = (Hb.pitch || 33 / 1080) * H;
+    var d = document.createElement("div");
+    Object.assign(d.style, {
+      position: "absolute",
+      left: "".concat(gx, "px"),
+      top: "".concat(gy + gh + 6 * k, "px"),
+      width: "".concat(gw, "px"),
+      boxSizing: "border-box",
+      background: "linear-gradient(90deg, rgba(3,3,6,0.98) 0%, rgba(7,7,10,0.97) 20%, rgba(10,10,14,0.91) 35%, rgba(14,14,18,0.885) 50%, rgba(19,19,23,0.85) 65%, rgba(21,21,26,0.83) 80%, rgba(26,26,32,0.81) 100%)",
+      border: "".concat(Math.max(1, 1.5 * k), "px solid rgba(255,255,255,0.035)"),
+      padding: "".concat(9 * k, "px ").concat(14 * k, "px ").concat(10 * k, "px"),
+      direction: dir(),
+      textAlign: rtl() ? "right" : "left",
+      unicodeBidi: "plaintext",
+      fontFamily: "\"Tajawal\", ".concat(fonts()),
+      fontSize: "".concat((0.7 * pitch).toFixed(1), "px"),
+      lineHeight: "".concat(pitch.toFixed(1), "px"),
+      color: Hb.fg || "#ececec",
+      whiteSpace: "pre-wrap",
+      pointerEvents: "none"
+    });
+    d.innerHTML = withEmoji(Hb.ar, Hb.icons);
+    root.appendChild(d);
   }
   function renderChat(root, C) {
     var W = root.clientWidth,
@@ -2289,7 +2322,8 @@ window.AS = function () {
         });
       };
       var spots = [[gx, gb + gap], [gx, gy - gap - ch], [gx - gap - cw, gy]];
-      var spot = spots.find(function (p) {
+      var left = c.twin_right > 0 ? c.twin_right * W - cw : -1;
+      var spot = left >= 0 && gy + ch <= H ? [left, gy] : spots.find(function (p) {
         return free(p[0], p[1]);
       });
       var above = function above(y) {
@@ -2686,6 +2720,9 @@ window.AS = function () {
   }
   var COVER_MATCH = 0.92,
     COVER_LINE = 1.18;
+  var coverMatch = function coverMatch(a) {
+    return a && a.id === "subtitles" ? MATCH_FACTOR : COVER_MATCH;
+  };
   var BOX_PAD = {
     left: 0.65,
     right: 1.2,
@@ -2797,7 +2834,9 @@ window.AS = function () {
         textWrap: "balance"
       });
       if (one > 0 && lh > 0) {
-        for (var w = Math.max(Math.ceil(one / rows), 4 * lh);; w += lh / 2) {
+        var cs = getComputedStyle(box);
+        var inner = r[2] - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+        for (var w = Math.max(Math.ceil(one / rows), 4 * lh, inner);; w += lh / 2) {
           t.style.maxWidth = "".concat(w, "px");
           if (t.getBoundingClientRect().height <= rows * line + 1 || w >= limit) break;
         }
@@ -3031,7 +3070,7 @@ window.AS = function () {
     var L = look(a, styleOf(a, baseStyle), opts, tb);
     var parts = has && P.ride && !atText(L.placement) ? keptParts(ev) : null;
     if (!parts) delete kept[a.id];
-    renderBox(box, has ? ev.segments : [], L.style, k, a.font_scale, L.placement, L.area, matchedPx(a, src.line_h, sizeH, L.placement === "on_text" ? COVER_MATCH : 0), {
+    renderBox(box, has ? ev.segments : [], L.style, k, a.font_scale, L.placement, L.area, matchedPx(a, src.line_h, sizeH, L.placement === "on_text" ? coverMatch(a) : 0), {
       fadeMs: parts ? 0 : fx.fade_ms,
       empty: early,
       accent: fx.accent
@@ -3196,6 +3235,7 @@ window.AS = function () {
     renderButtons: renderButtons,
     matchedPx: matchedPx,
     COVER_MATCH: COVER_MATCH,
+    coverMatch: coverMatch,
     placeUnderText: placeUnderText,
     atText: atText,
     placeAtText: placeAtText,
@@ -3209,6 +3249,7 @@ window.AS = function () {
     drawOlder: drawOlder,
     ridePlace: ridePlace,
     measureBox: measureBox,
-    renderPhone: renderPhone
+    renderPhone: renderPhone,
+    renderHelp: renderHelp
   };
 }();

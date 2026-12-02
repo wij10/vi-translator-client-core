@@ -524,6 +524,8 @@ I18N.add("nl", {
   "The weapon and item wheel: its tabs, the selected item and its stats.": "Het wapen- en voorwerpenwiel: de tabbladen, het gekozen voorwerp en de statistieken.",
   "Photo mode": "Fotomodus",
   "The photo mode's panel: its settings and their descriptions.": "Het paneel van de fotomodus: de instellingen en hun uitleg.",
+  "Looking for a place": "Een plek zoeken",
+  "Looking round for places while driving or walking: the card of the place in view, its actions and the legend.": "Rondkijken naar plekken tijdens het rijden of lopen: de kaart van de plek in beeld, de acties ervan en de legenda.",
   // Xbox with the app's own player
   "Xbox (Microsoft's web player)": "Xbox (webspeler van Microsoft)",
   "Xbox player": "Xbox-speler",
@@ -650,4 +652,9 @@ I18N.add("nl", {
   "Downloading the game pages' reader: {file} ...": "Lezer voor gamepagina's downloaden: {file} ...",
   "Game pages' reader ready.": "Lezer voor gamepagina's is klaar.",
   "Game pages' reader unavailable: {error}": "Lezer voor gamepagina's niet beschikbaar: {error}",
+  // Read areas, Game pages: each item's text reader
+  "Text reader": "Tekstlezer",
+  "System reader (faster)": "Systeemlezer (sneller)",
+  "PaddleOCR (better quality)": "PaddleOCR (betere kwaliteit)",
+  "The phone's reader (faster)": "Lezer van de telefoon (sneller)",
 });

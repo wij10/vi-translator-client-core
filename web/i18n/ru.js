@@ -524,6 +524,8 @@ I18N.add("ru", {
   "The weapon and item wheel: its tabs, the selected item and its stats.": "Колесо оружия и предметов: его вкладки, выбранный предмет и его характеристики.",
   "Photo mode": "Фоторежим",
   "The photo mode's panel: its settings and their descriptions.": "Панель фоторежима: её настройки и их описания.",
+  "Looking for a place": "Поиск места",
+  "Looking round for places while driving or walking: the card of the place in view, its actions and the legend.": "Осмотр в поисках мест во время езды или ходьбы: карточка места в поле зрения, её действия и легенда.",
   // Xbox with the app's own player
   "Xbox (Microsoft's web player)": "Xbox (веб-проигрыватель Microsoft)",
   "Xbox player": "Проигрыватель Xbox",
@@ -650,4 +652,9 @@ I18N.add("ru", {
   "Downloading the game pages' reader: {file} ...": "Загрузка чтеца страниц игры: {file} ...",
   "Game pages' reader ready.": "Чтец страниц игры готов.",
   "Game pages' reader unavailable: {error}": "Чтец страниц игры недоступен: {error}",
+  // Read areas, Game pages: each item's text reader
+  "Text reader": "Распознавание текста",
+  "System reader (faster)": "Системное распознавание (быстрее)",
+  "PaddleOCR (better quality)": "PaddleOCR (лучшее качество)",
+  "The phone's reader (faster)": "Распознавание телефона (быстрее)",
 });

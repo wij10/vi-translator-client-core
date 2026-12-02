@@ -524,6 +524,8 @@ I18N.add("vi", {
   "The weapon and item wheel: its tabs, the selected item and its stats.": "Vòng vũ khí và vật phẩm: các thẻ, vật phẩm đã chọn và chỉ số của nó.",
   "Photo mode": "Chế độ chụp ảnh",
   "The photo mode's panel: its settings and their descriptions.": "Bảng của chế độ chụp ảnh: các cài đặt và mô tả của chúng.",
+  "Looking for a place": "Tìm một địa điểm",
+  "Looking round for places while driving or walking: the card of the place in view, its actions and the legend.": "Nhìn quanh tìm địa điểm khi lái xe hoặc đi bộ: thẻ của địa điểm đang nhìn, các thao tác của nó và chú giải.",
   // Xbox with the app's own player
   "Xbox (Microsoft's web player)": "Xbox (trình phát web của Microsoft)",
   "Xbox player": "Trình phát Xbox",
@@ -650,4 +652,9 @@ I18N.add("vi", {
   "Downloading the game pages' reader: {file} ...": "Đang tải trình đọc trang trò chơi: {file} ...",
   "Game pages' reader ready.": "Trình đọc trang trò chơi đã sẵn sàng.",
   "Game pages' reader unavailable: {error}": "Không dùng được trình đọc trang trò chơi: {error}",
+  // Read areas, Game pages: each item's text reader
+  "Text reader": "Trình đọc chữ",
+  "System reader (faster)": "Trình đọc của hệ thống (nhanh hơn)",
+  "PaddleOCR (better quality)": "PaddleOCR (chất lượng tốt hơn)",
+  "The phone's reader (faster)": "Trình đọc của điện thoại (nhanh hơn)",
 });

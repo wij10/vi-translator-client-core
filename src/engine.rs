@@ -1188,6 +1188,8 @@ impl Reader {
                     pages_for = now_for;
                 }
                 // the script's pages whose switch is on in the profile
+                // (each game page read with the reader the player chose on its switch)
+                crate::ocr::set_page_readers(c.page_readers());
                 let script_pages: Vec<String> = pages
                     .as_ref()
                     .map(|p| p.list.iter().filter(|i| !i.alongside && p.page_on(&c.profile_opts, i)).map(|i| i.id.clone()).collect())
@@ -1450,7 +1452,12 @@ impl Reader {
                     // picture on screen — not one just trimmed while the page changes under it.
                     if let Some((content_rect, _)) = screens::menu_rects(layout).filter(|(r, _)| !screens::content_changed_in(&frame, r, &layout.content_sig)) {
                         let tab = format!("{}/{}", layout.id, screens::selected_tab_name(layout).unwrap_or(""));
-                        let near = |a: &screens::Rect, b: &screens::Rect| (a.y - b.y).abs() < a.h.min(b.h).max(0.001) * 0.6 && (a.x - b.x).abs() < 0.03;
+                        // (the same row: on its line, and at its place or overlapping it — a script that lines a list's rows
+                        // up moves their boxes, and the earlier, unaligned ones came back as rows this read "missed")
+                        let near = |a: &screens::Rect, b: &screens::Rect| {
+                            let overlap = (a.x + a.w).min(b.x + b.w) - a.x.max(b.x);
+                            (a.y - b.y).abs() < a.h.min(b.h).max(0.001) * 0.6 && ((a.x - b.x).abs() < 0.03 || overlap > a.w.min(b.w) * 0.5)
+                        };
                         if let Some(e) = menu_states.iter_mut().find(|(t, sig, _)| *t == tab && !screens::content_changed_in(&frame, &content_rect, sig)) {
                             for o in e.2.iter() {
                                 if !o.ar.is_empty() && !layout.menu.iter().any(|m| near(&o.rect, &m.rect)) && screens::region_same(&frame, &o.rect, &o.sig) {
@@ -1583,7 +1590,15 @@ impl Reader {
                 if screen.is_some() {
                     // (a page up and the phone in the hand too — a chat with a map pin picked shows the game's button
                     // bar, "SET DESTINATION", a page of its own: the phone is read all the same; its chat went untranslated)
-                    if screen.is_some() && c.phone_text() && std::env::var_os("VI_TRANSLATOR_PHONE_PIECES").is_none() {
+                    // (not the pause menu: the phone behind it is a blur, and the menu's own BACK button made it a
+                    // phone in the hand — its chat stayed up over the menu. The pause menu puts the phone's away)
+                    let pause_menu = screen.as_ref().is_some_and(|s| s.id == "gta6_pause");
+                    if screen.is_some() {
+                        put_help_away(ctx);
+                    }
+                    if pause_menu {
+                        put_phone_away(ctx);
+                    } else if c.phone_text() && std::env::var_os("VI_TRANSLATOR_PHONE_PIECES").is_none() {
                         if let Some(ocr) = ocr_now {
                             let _ = phone_whole(ctx, &c, frame, ocr);
                         }
@@ -1593,8 +1608,10 @@ impl Reader {
                     let pause = screen.is_some();
                     let pace = if pause { (1000 / c.capture_fps.clamp(1, 60) as u64).min(interval_ms) } else { interval_ms };
                     let spent = t0.elapsed();
-                    // (normal areas pause while the page is up)
-                    done!(Duration::from_millis(pace.max(30)).saturating_sub(spent));
+                    // (normal areas pause while the page is up — but those the page keeps: read on below)
+                    if screen.as_ref().is_none_or(|s| s.keep_areas.is_empty()) {
+                        done!(Duration::from_millis(pace.max(30)).saturating_sub(spent));
+                    }
                 }
             } else if screen.is_some() {
                 // (no whole frame to look for pages in)
@@ -1858,7 +1875,9 @@ impl Reader {
                                 near && s.iter().zip(&sig).map(|(a, b)| a.abs_diff(*b) as u32).sum::<u32>() / (sig.len().max(1) as u32) < 6
                             });
                             if !same {
-                                *memo = Some((sig, r, crate::chat::read_bubble(ocr, &f.rgba, f.w, f.h, r)));
+                                // (with the reader the player chose for it — PaddleOCR by default, where there is one: read once a
+                                // bubble comes, not every frame)
+                                *memo = Some((sig, r, crate::chat::read_bubble(ocr.reader(c.reader_paddle("bubble")), &f.rgba, f.w, f.h, r)));
                             }
                             memo.as_ref().and_then(|m| m.2.clone()).map(|b| crate::chat::Bubble { rect: r, ..b })
                         });
@@ -1940,7 +1959,10 @@ impl Reader {
                             }
                             None => {
                                 // (put away: gone a moment after it was last seen, not on a frame it was missed)
-                                let gone = ctx.live.phone_seen.lock().unwrap().is_none_or(|t| now.saturating_duration_since(t) > Duration::from_millis(300));
+                                // (not while the phone is read whole — `phone_whole` puts its chat up and takes it down: cleared
+                                // here too, its chat went off and on again every time it was sent anew, a blink every couple of
+                                // seconds)
+                                let gone = !phone_read && ctx.live.phone_seen.lock().unwrap().is_none_or(|t| now.saturating_duration_since(t) > Duration::from_millis(300));
                                 if gone && up.is_some() {
                                     *up = None;
                                     *ctx.live.chat_read.lock().unwrap() = None;
@@ -1961,7 +1983,85 @@ impl Reader {
                 }
                 keep
             });
-            for area_cfg in c.areas.iter().filter(|a| a.enabled) {
+            // (a page up: only the areas it keeps — see ScreenLayout::keep_areas)
+            let kept: Option<Vec<String>> = screen.as_ref().map(|s| s.keep_areas.clone());
+            // GTA VI's help box, top left (helpbox.rs): found where the game puts it, read with the accurate reader, its
+            // icons cut out of the picture, and its translation drawn in a box like it right under it — as the message
+            // bubble is, not as a read area (the "help" area is its switch). Read again only when it changes.
+            let help_on = c.game() == "gta6" && c.areas.iter().any(|a| a.id == "help" && a.enabled) && kept.is_none();
+            if let (true, Some(f), Some(ocr)) = (help_on, frame, ocr_now) {
+                let zone = crate::helpbox::find(&f.rgba, f.w, f.h);
+                let read = zone.and_then(|z| {
+                    let fr = screens::Rect { x: z.0 as f64 / f.w as f64, y: z.1 as f64 / f.h as f64, w: z.2 as f64 / f.w as f64, h: z.3 as f64 / f.h as f64 };
+                    let sig = screens::region_sig(f, &fr);
+                    let mut memo = ctx.live.help_read.lock().unwrap();
+                    let same = memo.as_ref().is_some_and(|(s, _)| s.len() == sig.len() && s.iter().zip(&sig).map(|(a, b)| a.abs_diff(*b) as u32).sum::<u32>() / (sig.len().max(1) as u32) < 6);
+                    if !same {
+                        *memo = Some((sig, crate::helpbox::read(ocr.reader(c.reader_paddle("area:help")), &f.rgba, f.w, f.h, z)));
+                    }
+                    memo.as_ref().and_then(|m| m.1.clone())
+                });
+                let v = read.and_then(|hb| {
+                    let m = ctx.memory.lock().unwrap();
+                    let cache = ctx.live.menu_cache.lock().unwrap();
+                    // (its icons as slots "{1}" … in the Arabic, their pictures drawn there; words not remembered are
+                    // asked of the translator, as a page's are)
+                    let ar = crate::helpbox::translate(&hb, |en, n| {
+                        let got = m.get(en, &crate::memory::slots(n), &[]).map(|(segs, _)| crate::memory::slot_text(&segs));
+                        if n > 0 {
+                            return got;
+                        }
+                        let got = got.or_else(|| cache.map.get(en).cloned());
+                        if got.is_none() && menu_asked.insert(en.to_string()) {
+                            seq_counter += 1;
+                            let _ = jobs.send(Job { area: MENU_TEXT.into(), seq: seq_counter, en: en.to_string(), phrases: Vec::new(), icons: Vec::new(), line_h: 0.0, en_start: Instant::now(), text_box: None, game_box: None, parts: Vec::new() });
+                        }
+                        got
+                    })?;
+                    let icons: Vec<String> = hb
+                        .icons
+                        .iter()
+                        .filter_map(|e| crate::phone::part_png(&f.rgba, f.w, f.h, *e, (0, 0, e.2, e.3), 40))
+                        .map(|png| {
+                            use base64::Engine as _;
+                            format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(png))
+                        })
+                        .collect();
+                    let (w, h) = (f.w as f64, f.h as f64);
+                    Some(serde_json::json!({
+                        "rect": [hb.rect.0 as f64 / w, hb.rect.1 as f64 / h, hb.rect.2 as f64 / w, hb.rect.3 as f64 / h],
+                        "ar": ar,
+                        "fg": format!("#{:02x}{:02x}{:02x}", hb.fg[0], hb.fg[1], hb.fg[2]),
+                        "pitch": hb.pitch as f64 / h,
+                        "icons": icons,
+                    }))
+                });
+                let now = Instant::now();
+                let mut seen = HELP_SEEN.lock().unwrap();
+                let mut up = ctx.live.help.lock().unwrap();
+                match v {
+                    Some(v) => {
+                        *seen = Some(now);
+                        if up.as_ref() != Some(&v) {
+                            *up = Some(v.clone());
+                            ctx.sink.emit("help", v);
+                        }
+                    }
+                    // (gone a moment after it was last seen, not on a frame it was missed)
+                    None if up.is_some() && seen.is_none_or(|t| now.saturating_duration_since(t) > Duration::from_millis(400)) => {
+                        *up = None;
+                        ctx.sink.emit("help", serde_json::Value::Null);
+                    }
+                    None => {}
+                }
+            } else {
+                put_help_away(ctx);
+            }
+            for area_cfg in c.areas.iter().filter(|a| a.enabled && kept.as_ref().is_none_or(|k| k.contains(&a.id))) {
+                // (GTA VI's help box: read and drawn above, as the bubble is)
+                if area_cfg.id == "help" && c.game() == "gta6" {
+                    continue;
+                }
                 // (an area whose lines stack up is read up to STACK_H above it too: see bottom_stack)
                 let stacks = c.fx(&area_cfg.id).stacks(&area_cfg.id);
                 // (when the English counts as gone: lines that stack up come and go quickly; an
@@ -1972,7 +2072,10 @@ impl Reader {
                 let own_read = matches!((&frame, &ocr_now), (Some(_), Some(_)));
                 let grown;
                 let area = if stacks && own_read {
-                    grown = crate::config::stack_grown(area_cfg, c.tall_stacks());
+                    // (not while a phone's chat is translated beside it: read up from the subtitles, its own text came
+                    // in as a subtitle, garbled — only the area's own height then)
+                    let phone_up = ctx.live.phone_active.load(std::sync::atomic::Ordering::Relaxed);
+                    grown = crate::config::stack_grown(area_cfg, c.tall_stacks() && !phone_up);
                     &grown
                 } else {
                     area_cfg
@@ -1981,12 +2084,66 @@ impl Reader {
                 let now = Instant::now();
                 // (the host read the area itself, or its OCR reads it here)
                 let (crop, words, sure) = match (frame, ocr_now) {
-                    (Some(frame), Some(ocr)) if stacks => read_stacked(ocr, &frame.rgba, fw, fh, area_cfg, area),
+                    // (the subtitles with the reader the player chose for the area: the system's by default — PaddleOCR
+                    // reads small letters better, but on every frame it's slow, and on a phone hot and short of memory)
+                    (Some(frame), Some(ocr)) if stacks => {
+                        let ocr = ocr.reader(c.reader_paddle(&format!("area:{}", area.id)));
+                        // (the same picture as at the last reading: its words again, not read anew — a subtitle stays up for
+                        // seconds, and the accurate reader takes a tenth of a second or more each time)
+                        match same_read(&area.id, &frame.rgba, fw, fh, area) {
+                            Some((words, sure)) => {
+                                (Crop::from_frame(&frame.rgba, fw, fh, area.x, area.y, area.w, area.h), words, sure)
+                            }
+                            None => {
+                                // (GTA VI's subtitles: their lines found by their light letters on the dark box, and read by the
+                                // accurate reader's recognizer alone, without its slower search for text, where it has one)
+                                let crop = Crop::from_frame(&frame.rgba, fw, fh, area.x, area.y, area.w, area.h);
+                                let rows = crop.as_ref().filter(|_| c.game() == "gta6").map(|cr| ocr::subtitle_rows(cr, fh / 90, fh / 20));
+                                // (no line found there: read the usual way, a subtitle over a bright scene missed by the finder
+                                // isn't lost)
+                                let quick = match (&crop, &rows) {
+                                    (Some(cr), Some(r)) if !r.is_empty() => ocr.recognize_rows(cr, r),
+                                    _ => None,
+                                };
+                                let (crop, words, sure) = match quick {
+                                    Some(words) => {
+                                        (crop, words, true)
+                                    }
+                                    None => {
+                                        read_stacked(ocr, &frame.rgba, fw, fh, area_cfg, area)
+                                    }
+                                };
+                                keep_read(&area.id, &frame.rgba, fw, fh, area, &words, sure);
+                                (crop, words, sure)
+                            }
+                        }
+                    }
                     (Some(frame), Some(ocr)) => {
+                        // (each area with the reader the player chose for it: the system's by default, PaddleOCR for GTA
+                        // VI's instructions)
+                        let ocr = ocr.reader(c.reader_paddle(&format!("area:{}", area.id)));
+                        let accurate = ocr.is_accurate();
                         let crop = Crop::from_frame(&frame.rgba, fw, fh, area.x, area.y, area.w, area.h);
-                        let (words, sure) = match &crop {
-                            Some(cr) => ocr.recognize_checked(cr).unwrap_or((Vec::new(), true)),
-                            None => (Vec::new(), true),
+                        let (words, sure) = match (accurate.then(|| same_read(&area.id, &frame.rgba, fw, fh, area)).flatten(), &crop) {
+                            (Some(again), _) => {
+                                again
+                            }
+                            (None, Some(cr)) => {
+                                let mut got = ocr.recognize_checked(cr).unwrap_or((Vec::new(), true));
+                                // (the accurate reader's boxes reach past the letters, above and below: as tall as that, the
+                                // instruction's translation came out a size bigger than the game's — their letters' own height)
+                                if accurate && area.id == "instructions" {
+                                    for w in got.0.iter_mut() {
+                                        let inner = (w.rect.3 as f64 * 0.7).round() as u32;
+                                        w.rect = (w.rect.0, w.rect.1 + (w.rect.3 - inner) / 2, w.rect.2, inner.max(1));
+                                    }
+                                }
+                                if accurate {
+                                    keep_read(&area.id, &frame.rgba, fw, fh, area, &got.0, got.1);
+                                }
+                                got
+                            }
+                            (None, None) => (Vec::new(), true),
                         };
                         (crop, words, sure)
                     }
@@ -1995,6 +2152,58 @@ impl Reader {
                         None => (None, Vec::new(), true),
                     },
                 };
+                // (a phone's chat translated beside it: the phone's own text — its last bubble, its white bottom edge — read
+                // in the subtitles' area came out as a subtitle, garbled. A subtitle is light letters on the game's dark
+                // box, the phone's dark letters on its light screen: only words lighter than what's round them are kept)
+                let words = if stacks && ctx.live.phone_active.load(std::sync::atomic::Ordering::Relaxed) {
+                    // (and none on the phone's screen itself: its blue bubbles are light letters on dark too)
+                    let scr = PHONE_SCREEN.lock().unwrap().map(|(r, _)| r);
+                    let (ox, oy) = ((area.x * fw as f64) as u32, (area.y * fh as f64) as u32);
+                    let on_screen = |w: &ocr::Word| {
+                        let (cx, cy) = (ox + w.rect.0 + w.rect.2 / 2, oy + w.rect.1 + w.rect.3 / 2);
+                        scr.is_some_and(|(x, y, sw, sh)| cx >= x && cx <= x + sw && cy >= y && cy <= y + sh)
+                    };
+                    match &crop {
+                        // (told line by line, each line's box with a margin of what's round it: a short bold word's own
+                        // box is mostly its letters, and "I", "do", "it" went, the line left in pieces)
+                        Some(cr) => {
+                            // (rows by where the words are, not by the reader's own lines: ML Kit numbers a whole block
+                            // as one, the phone's text and the subtitle under it together)
+                            let mid = |w: &ocr::Word| w.rect.1 as f64 + w.rect.3 as f64 / 2.0;
+                            let mut order: Vec<usize> = (0..words.len()).collect();
+                            order.sort_by(|&a, &b| mid(&words[a]).total_cmp(&mid(&words[b])));
+                            let mut rows: Vec<Vec<usize>> = Vec::new();
+                            for i in order {
+                                let w = &words[i];
+                                match rows.last_mut() {
+                                    Some(r) if (mid(&words[r[0]]) - mid(w)).abs() < 0.5 * w.rect.3.max(words[r[0]].rect.3) as f64 => r.push(i),
+                                    _ => rows.push(vec![i]),
+                                }
+                            }
+                            let mut keep = vec![false; words.len()];
+                            for r in rows {
+                                let ws: Vec<&ocr::Word> = r.iter().map(|&i| &words[i]).collect();
+                                let x0 = ws.iter().map(|w| w.rect.0).min().unwrap_or(0);
+                                let y0 = ws.iter().map(|w| w.rect.1).min().unwrap_or(0);
+                                let x1 = ws.iter().map(|w| w.rect.0 + w.rect.2).max().unwrap_or(0);
+                                let y1 = ws.iter().map(|w| w.rect.1 + w.rect.3).max().unwrap_or(0);
+                                let m = (y1 - y0) / 3;
+                                if light_on_dark(cr, (x0.saturating_sub(m), y0.saturating_sub(m), x1 - x0 + 2 * m, y1 - y0 + 2 * m)) {
+                                    for i in r {
+                                        keep[i] = true;
+                                    }
+                                }
+                            }
+                            words.into_iter().enumerate().filter(|(i, w)| keep[*i] && !on_screen(w)).map(|(_, w)| w).collect()
+                        }
+                        None => words,
+                    }
+                } else {
+                    words
+                };
+                // (GTA VI's instruction in its coloured frame: the frame's edge read as a letter at the line's start or end,
+                // "m Cut the power" — no longer the memory's line, sent to the translator: a lone letter there goes)
+                let words = if area.id == "instructions" && c.game() == "gta6" { drop_frame_letters(words) } else { words };
                 let (mut text, mut words) = (ocr::clean(&words), words);
                 // Subtitles are centred in the picture: text off-centre (a menu's "Browse" at the bottom
                 // right) is not a subtitle, and a panel at the side of the area (a garage's car stats) is
@@ -2707,6 +2916,32 @@ static PHONE_READ: Mutex<Option<PhoneRead>> = Mutex::new(None);
 /// hand sways the phone: its translation doesn't move). True when a phone is up — one with text on it, and
 /// its buttons at the bottom right read now or a moment ago (a light doorway has none; the phone behind the
 /// pause menu is a blur).
+/// When GTA VI's help box was last seen (its translation stays up a moment over a frame it was missed in).
+static HELP_SEEN: Mutex<Option<Instant>> = Mutex::new(None);
+
+/// The help box's translation off the screen now (a page up, or it's switched off).
+fn put_help_away(ctx: &Context) {
+    let mut up = ctx.live.help.lock().unwrap();
+    if up.is_some() {
+        *up = None;
+        *ctx.live.help_read.lock().unwrap() = None;
+        ctx.sink.emit("help", serde_json::Value::Null);
+    }
+}
+
+/// The phone's translation off the screen now (and its reading forgotten): the pause menu is up.
+fn put_phone_away(ctx: &Context) {
+    *PHONE_READ.lock().unwrap() = None;
+    *ctx.live.phone_seen.lock().unwrap() = None;
+    let mut up = ctx.live.phone.lock().unwrap();
+    if up.is_some() {
+        *up = None;
+        *ctx.live.chat_read.lock().unwrap() = None;
+        ctx.live.phone_active.store(false, std::sync::atomic::Ordering::Relaxed);
+        ctx.sink.emit("phone", serde_json::Value::Null);
+    }
+}
+
 fn phone_whole(ctx: &Context, c: &Config, f: &FrameData, ocr: &Ocr) -> bool {
     use crate::phone_read as pr;
     let now = Instant::now();
@@ -2818,11 +3053,16 @@ fn phone_whole(ctx: &Context, c: &Config, f: &FrameData, ocr: &Ocr) -> bool {
             s.watch.asked(now);
             // (the screen's colour as it is now, still: when the phone was first seen it was on its way up)
             let b = crate::phone::screen_bg(&f.rgba, f.w, f.h, scr, scr.1, scr.1 + scr.3);
-            s.bg = format!("#{:02x}{:02x}{:02x}", b[0], b[1], b[2]);
+            // (kept once the chat is up: the light on the screen shifts a little from one reading to the next, and each
+            // new colour sent the chat anew)
+            if s.shown.is_none() {
+                s.bg = format!("#{:02x}{:02x}{:02x}", b[0], b[1], b[2]);
+            }
             // (read here, in one go — a tenth of a second, once a still screen — and its messages translated on
             // their own thread, with their own translator: the subtitles' never waits for the phone's)
-            // (with the accurate reader, when there is one: the phone is read once it is still, not every frame)
-            match ocr.pages().lines_with(&shot.crop, ocr::Prep::Brightest) {
+            // (with the reader the player chose for it — PaddleOCR by default, where there is one: the phone is read
+            // once it is still, not every frame)
+            match ocr.reader(c.reader_paddle("chat")).lines_with(&shot.crop, ocr::Prep::Brightest) {
                 Ok(lines) => {
                     // (how the phone is tilted: its lines' slant, the middle one of the long ones — the bubbles are
                     // drawn turned as much)
@@ -3460,6 +3700,8 @@ struct Alongside {
     layout: screens::ScreenLayout,
     read_at: Instant,
     missed: Option<Instant>,
+    /// read again once what it shows had been still a moment (see `alongside_pages`)
+    settled: bool,
 }
 static ALONGSIDE: Mutex<Option<Alongside>> = Mutex::new(None);
 /// When an alongside page was last read and found nothing (its icons there, its words not: read again later).
@@ -3512,6 +3754,21 @@ fn alongside_pages(ctx: &Context, c: &Config, pages: Option<&pagescript::Pages>,
             if same {
                 let u = up.as_mut().expect("checked");
                 u.missed = None;
+                // Read once more when it has been the same a moment: a change is read at once, often mid-animation
+                // (switching a menu's tab: the buttons fading from white to grey, a word read beside the wrong icon),
+                // and a reading taken then stayed until the next change.
+                if !u.settled && now.duration_since(u.read_at) >= Duration::from_millis(700) {
+                    u.settled = true;
+                    if let Some(mut l) = p.read(&id, frame, ocr, &key) {
+                        localize_screen(&mut l, cache, &known, ask);
+                        if l != u.layout {
+                            u.layout = l;
+                            if !hidden {
+                                send(Some(&u.layout));
+                            }
+                        }
+                    }
+                }
                 // (words translated since: shown now)
                 let waiting = u.layout.buttons.iter().any(|b| b.ar.is_empty() || b.ar == b.en);
                 if waiting {
@@ -3536,7 +3793,7 @@ fn alongside_pages(ctx: &Context, c: &Config, pages: Option<&pagescript::Pages>,
                             if std::env::var_os("VI_TRANSLATOR_DEBUG").is_some() {
                                 eprintln!("[page] alongside {id}: {:?}", l.buttons.iter().map(|b| (&b.en, &b.ar)).collect::<Vec<_>>());
                             }
-                            *up = Some(Alongside { id, key, layout: l, read_at: now, missed: None });
+                            *up = Some(Alongside { id, key, layout: l, read_at: now, missed: None, settled: false });
                         }
                         None => {
                             *ALONGSIDE_TRIED.lock().unwrap() = Some((key, now));
@@ -3822,3 +4079,106 @@ mod phone_page_tests {
         let _ = std::fs::remove_dir_all(tmp);
     }
 }
+
+/// A word drawn light on dark (a subtitle on the game's box), not dark on light (a phone's screen): the light pixels
+/// a minority in its box — its mean brighter than its median, the box's ground.
+fn light_on_dark(cr: &Crop, r: (u32, u32, u32, u32)) -> bool {
+    let (x0, y0) = (r.0.min(cr.w), r.1.min(cr.h));
+    let (x1, y1) = ((r.0 + r.2).min(cr.w), (r.1 + r.3).min(cr.h));
+    let mut lum: Vec<u32> = Vec::new();
+    for y in (y0..y1).step_by(2) {
+        for x in (x0..x1).step_by(2) {
+            let i = ((y * cr.w + x) * 4) as usize;
+            let (a, b, c) = (cr.rgba[i] as u32, cr.rgba[i + 1] as u32, cr.rgba[i + 2] as u32);
+            lum.push((a * 299 + b * 587 + c * 114) / 1000);
+        }
+    }
+    if lum.len() < 8 {
+        return true;
+    }
+    let mean = lum.iter().sum::<u32>() as f64 / lum.len() as f64;
+    lum.sort_unstable();
+    let median = lum[lum.len() / 2] as f64;
+    mean > median + 4.0
+}
+
+/// Each area's last reading by the accurate reader: the picture's fingerprint then, its words, and when.
+static LAST_READ: Mutex<Option<HashMap<String, (Vec<u8>, Vec<ocr::Word>, bool, Instant)>>> = Mutex::new(None);
+
+/// The area's picture, coarsely: the mean light of each of 64 × 8 cells (a line of text changed, its cells change).
+fn read_print(rgba: &[u8], fw: u32, fh: u32, a: &crate::config::Area) -> Vec<u8> {
+    let (cols, rows) = (64u32, 8u32);
+    let x0 = (a.x.clamp(0.0, 1.0) * fw as f64) as u32;
+    let y0 = (a.y.clamp(0.0, 1.0) * fh as f64) as u32;
+    let w = ((a.w * fw as f64) as u32).min(fw.saturating_sub(x0)).max(cols);
+    let h = ((a.h * fh as f64) as u32).min(fh.saturating_sub(y0)).max(rows);
+    let mut out = Vec::with_capacity((cols * rows) as usize);
+    for j in 0..rows {
+        for i in 0..cols {
+            let (cx0, cx1) = (x0 + i * w / cols, x0 + (i + 1) * w / cols);
+            let (cy0, cy1) = (y0 + j * h / rows, y0 + (j + 1) * h / rows);
+            let (mut sum, mut n) = (0u32, 0u32);
+            for y in (cy0..cy1.min(fh)).step_by(2) {
+                for x in (cx0..cx1.min(fw)).step_by(2) {
+                    let k = ((y * fw + x) * 4) as usize;
+                    sum += (rgba[k] as u32 * 3 + rgba[k + 1] as u32 * 6 + rgba[k + 2] as u32) / 10;
+                    n += 1;
+                }
+            }
+            out.push((sum / n.max(1)) as u8);
+        }
+    }
+    out
+}
+
+/// The area's words from its last reading, while its picture is still the same (and that reading under two seconds
+/// old: read anew now and then all the same).
+fn same_read(id: &str, rgba: &[u8], fw: u32, fh: u32, a: &crate::config::Area) -> Option<(Vec<ocr::Word>, bool)> {
+    let last = LAST_READ.lock().unwrap();
+    let (print, words, sure, at) = last.as_ref()?.get(id)?;
+    if at.elapsed() > Duration::from_secs(2) {
+        return None;
+    }
+    let now = read_print(rgba, fw, fh, a);
+    if now.len() != print.len() {
+        return None;
+    }
+    let (sum, most) = now.iter().zip(print).fold((0u32, 0u8), |(s, m), (x, y)| (s + x.abs_diff(*y) as u32, m.max(x.abs_diff(*y))));
+    (sum as f64 / now.len() as f64 <= 2.0 && most <= 18).then(|| (words.clone(), *sure))
+}
+
+fn keep_read(id: &str, rgba: &[u8], fw: u32, fh: u32, a: &crate::config::Area, words: &[ocr::Word], sure: bool) {
+    let print = read_print(rgba, fw, fh, a);
+    LAST_READ.lock().unwrap().get_or_insert_with(HashMap::new).insert(id.to_string(), (print, words.to_vec(), sure, Instant::now()));
+}
+
+/// A line's lone letter at its start or end, next to a word of two letters or more: a frame's edge read as a letter
+/// ("m Cut the power"), not "a" or "I" (a word of their own).
+fn drop_frame_letters(mut words: Vec<ocr::Word>) -> Vec<ocr::Word> {
+    let lone = |w: &ocr::Word| {
+        let t = w.text.trim();
+        t.chars().count() == 1 && t.chars().all(|c| c.is_alphabetic()) && t != "a" && t != "A" && t != "I"
+    };
+    let lines: std::collections::BTreeSet<u32> = words.iter().map(|w| w.line).collect();
+    for l in lines {
+        let mut idx: Vec<usize> = (0..words.len()).filter(|&i| words[i].line == l).collect();
+        if idx.len() < 2 {
+            continue;
+        }
+        idx.sort_by_key(|&i| words[i].rect.0);
+        let (first, last) = (idx[0], idx[idx.len() - 1]);
+        let mut gone = Vec::new();
+        if lone(&words[first]) && words[idx[1]].text.chars().count() >= 2 {
+            gone.push(first);
+        }
+        if lone(&words[last]) && words[idx[idx.len() - 2]].text.chars().count() >= 2 {
+            gone.push(last);
+        }
+        gone.sort_unstable();
+        for i in gone.into_iter().rev() {
+            words.remove(i);
+        }
+    }
+    words
+}
+

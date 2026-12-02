@@ -524,6 +524,8 @@ I18N.add("fil", {
   "The weapon and item wheel: its tabs, the selected item and its stats.": "Ang wheel ng armas at item: ang mga tab nito, ang napiling item at ang stats nito.",
   "Photo mode": "Photo mode",
   "The photo mode's panel: its settings and their descriptions.": "Ang panel ng photo mode: ang mga setting nito at ang mga paliwanag nila.",
+  "Looking for a place": "Paghahanap ng lugar",
+  "Looking round for places while driving or walking: the card of the place in view, its actions and the legend.": "Pagtingin-tingin sa paligid para sa mga lugar habang nagmamaneho o naglalakad: ang card ng lugar na nakikita, ang mga aksyon nito at ang legend.",
   // Xbox with the app's own player
   "Xbox (Microsoft's web player)": "Xbox (web player ng Microsoft)",
   "Xbox player": "Xbox player",
@@ -650,4 +652,9 @@ I18N.add("fil", {
   "Downloading the game pages' reader: {file} ...": "Dina-download ang reader ng mga page ng laro: {file} ...",
   "Game pages' reader ready.": "Handa na ang reader ng mga page ng laro.",
   "Game pages' reader unavailable: {error}": "Hindi available ang reader ng mga page ng laro: {error}",
+  // Read areas, Game pages: each item's text reader
+  "Text reader": "Tagabasa ng teksto",
+  "System reader (faster)": "Tagabasa ng system (mas mabilis)",
+  "PaddleOCR (better quality)": "PaddleOCR (mas magandang kalidad)",
+  "The phone's reader (faster)": "Tagabasa ng telepono (mas mabilis)",
 });

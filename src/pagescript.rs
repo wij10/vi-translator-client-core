@@ -193,6 +193,9 @@ pub fn runs_here(script: &str) -> bool {
 const CALL_LIMIT_MS: u64 = 250;
 /// …and loading the script (it may decode its pictures meanwhile, which doesn't count either).
 const LOAD_LIMIT_MS: u64 = 2000;
+/// `read_folder` running: a call's script time may be 20 times CALL_LIMIT_MS (a reader compared on a slow
+/// emulator ran out of the script's own time, whatever the reader).
+static LENIENT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 /// Longest a call may take in all, the app's helpers included: past it, helpers answer "nothing" at
 /// once and the call is stopped (a loop of slow helper calls would otherwise hold detection up).
 const CALL_TOTAL_MS: u64 = 5000;
@@ -433,7 +436,8 @@ impl Pages {
 
     /// Time limits for a call: CALL_LIMIT_MS of script code, CALL_TOTAL_MS in all.
     fn arm(&self) {
-        self.arm_for(CALL_LIMIT_MS);
+        // (`read_folder`, comparing readers on a slow device or emulator: the script's own time isn't what's measured)
+        self.arm_for(if LENIENT.load(Ordering::Relaxed) { CALL_LIMIT_MS * 20 } else { CALL_LIMIT_MS });
     }
     fn arm_for(&self, limit_ms: u64) {
         NATIVE_US.with(|n| n.set(0));
@@ -491,8 +495,9 @@ impl Pages {
 
     /// Read the page into a layout the overlay draws.
     pub fn read(&self, id: &str, frame: &FrameData, ocr: &Ocr, found: &serde_json::Value) -> Option<ScreenLayout> {
-        // (the page's text read with the accurate reader, when there is one: it's read once, not every frame)
-        let v = self.call(id, "read", frame, Some(ocr.pages()), found);
+        // (the page's text read with the reader its switch is set to: the system's by default, the parts that ask
+        // for the accurate one with it — `accurate`)
+        let v = self.call(id, "read", frame, Some(self.reader_for(id, ocr)), found);
         self.to_layout(id, "read", frame, v)
     }
 
@@ -552,7 +557,7 @@ impl Pages {
     /// the script has no `reread` or found nothing.
     pub fn reread(&self, id: &str, frame: &FrameData, ocr: &Ocr, old: &ScreenLayout) -> Option<ScreenLayout> {
         let arg = serde_json::json!({ "old": old, "unchanged": crate::screens::unchanged(frame, old) });
-        let v = self.call(id, "reread", frame, Some(ocr.pages()), &arg);
+        let v = self.call(id, "reread", frame, Some(self.reader_for(id, ocr)), &arg);
         self.to_layout(id, "reread", frame, v)
     }
 
@@ -605,6 +610,16 @@ impl Pages {
     }
 
     /// Is the page looked for? With `anyOf`: while any of its parts' switches is on; else its `option`.
+    /// The reader page `id` is read with: as its switches are set (Game pages), see `Ocr::for_page`.
+    fn reader_for<'a>(&self, id: &str, ocr: &'a Ocr) -> &'a Ocr {
+        let switches: Vec<&str> = match self.info(id) {
+            Some(i) if !i.any_of.is_empty() => i.any_of.iter().map(String::as_str).collect(),
+            Some(i) if !i.option.is_empty() => vec![i.option.as_str()],
+            _ => vec![id],
+        };
+        ocr.for_page(&switches)
+    }
+
     pub fn page_on(&self, opts: &crate::config::ProfileOpts, page: &PageInfo) -> bool {
         if self.replaced(opts, &page.option) {
             false
@@ -1339,6 +1354,12 @@ struct OcrOpts {
     /// words exactly as OCR saw them (in the enlarged picture), with the crop's origin `x0`, `y0`
     /// and the enlargement `k`: for arithmetic that must divide sums, not parts
     raw: bool,
+    /// read with the app's accurate reader (PaddleOCR on the phones), when it has one: text the platform's
+    /// reader gets wrong (a map place's box). Slower: kept to the few parts that need it.
+    accurate: bool,
+    /// the game page switch this read is for, when it has a text reader of its own ("pause_map_box": the map's
+    /// place box): with `accurate`, read as that switch is set — PaddleOCR unless it's set to the system's reader
+    part: Option<String>,
 }
 
 /// `f.ocr(rect, opts)`: the text in a rectangle, cleaned, and its words (frame pixels).
@@ -1347,6 +1368,11 @@ fn helper_ocr(rect: &str, opts: &str) -> String {
     let (Ok(r), Ok(o)) = (serde_json::from_str::<PxRect>(rect), serde_json::from_str::<OcrOpts>(opts)) else { return NONE.into() };
     with_frame(|f, ocr| {
         let Some(ocr) = ocr else { return NONE.to_string() };
+        let ocr = match (o.accurate, &o.part) {
+            (true, Some(part)) => ocr.for_own_part(part),
+            (true, None) => ocr.for_asked_part(),
+            _ => ocr,
+        };
         let Some((x0, y0, x1, y1)) = clamp_rect(&r, f.w, f.h) else { return NONE.to_string() };
         let (cw, ch) = (x1 - x0, y1 - y0);
         if cw < 8 || ch < 8 {
@@ -1423,6 +1449,85 @@ fn helper_ocr(rect: &str, opts: &str) -> String {
     .unwrap_or_else(|| NONE.into())
 }
 
+/// What a pages script reads on every saved frame (PNG or JPEG) in a folder, page by page, a line a
+/// page: the desktop's `--read-pages` and the phones' debug builds, so a phone's reading can be set
+/// beside the desktop's on the same frames. `ocr` is the reader the app would use (its `pages()` reads
+/// the pages' text). `fresh`: each frame read by a script just loaded (`load`), as if it were the first
+/// one — the frames of a folder are often from different moments, and what a script keeps from frame to
+/// frame (a page that just went, a bar still fading) would then depend on how fast the reader is.
+pub fn read_folder(load: &dyn Fn() -> Option<Pages>, dir: &Path, ocr: &Ocr, fresh: bool) -> Result<String> {
+    let mut pages = load().ok_or_else(|| anyhow!("no pages script"))?;
+    struct Lenient;
+    impl Drop for Lenient {
+        fn drop(&mut self) {
+            LENIENT.store(false, Ordering::Relaxed);
+        }
+    }
+    LENIENT.store(true, Ordering::Relaxed);
+    let _lenient = Lenient;
+    use std::fmt::Write as _;
+    let mut out = String::new();
+    let mut files: Vec<_> = std::fs::read_dir(dir)?
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "png" || x == "jpg") && !p.file_name().is_some_and(|n| n.to_string_lossy().ends_with("_overlay.png")))
+        .collect();
+    files.sort();
+    let (mut n, mut found) = (0, 0);
+    for path in files {
+        let Ok(img) = image::open(&path) else { continue };
+        let img = img.to_rgba8();
+        let (w, h) = img.dimensions();
+        n += 1;
+        let frame = FrameData { w, h, rgba: img.into_raw(), seq: n };
+        let name = path.file_name().unwrap_or_default().to_string_lossy().to_string();
+        if fresh && n > 1 {
+            pages = load().ok_or_else(|| anyhow!("no pages script"))?;
+        }
+        let mut any = false;
+        for info in &pages.list {
+            let t = Instant::now();
+            let Some(k) = pages.present(&info.id, &frame, ocr) else { continue };
+            let read = pages.read(&info.id, &frame, ocr, &k);
+            let ms = t.elapsed().as_millis();
+            any = true;
+            found += 1;
+            let Some(l) = read else {
+                let _ = writeln!(out, "{name} {}: on screen, but read() found nothing ({ms} ms)", info.id);
+                continue;
+            };
+            let mut parts = Vec::new();
+            if !l.title_en.is_empty() {
+                parts.push(format!("title {:?}", l.title_en));
+            }
+            if !l.reason_en.is_empty() {
+                parts.push(format!("reason {:?}", l.reason_en));
+            }
+            if !l.buttons.is_empty() {
+                parts.push(format!("buttons {:?}", l.buttons.iter().map(|b| b.en.as_str()).collect::<Vec<_>>()));
+            }
+            if !l.labels.is_empty() {
+                parts.push(format!("labels {:?}", l.labels.iter().map(|b| b.en.as_str()).collect::<Vec<_>>()));
+            }
+            if let Some(p) = &l.player {
+                parts.push(format!("player {:?}", p.en));
+            }
+            for c in &l.cards {
+                parts.push(format!("card {:?} · {:?} · {} rows", c.title_en, c.text_en, c.rows.len()));
+            }
+            if !l.menu.is_empty() {
+                let shown: Vec<String> = l.menu.iter().map(|m| if m.private { "(private)".to_string() } else { m.en.clone() }).collect();
+                parts.push(format!("{} text box(es) {:?}", l.menu.len(), shown));
+            }
+            let _ = writeln!(out, "{name} {} ({ms} ms): {}", info.id, if parts.is_empty() { "an empty page".to_string() } else { parts.join(" · ") });
+        }
+        if !any {
+            let _ = writeln!(out, "{name}: no page");
+        }
+    }
+    let _ = writeln!(out, "{n} frames, {found} pages on screen");
+    Ok(out)
+}
 
 #[cfg(test)]
 mod built_in_tests {
@@ -1957,12 +2062,12 @@ mod content_tests {
         let ids: Vec<&str> = groups.iter().map(|g| g["id"].as_str().unwrap()).collect();
         assert_eq!(ids, [
             "phone_text", "phone_bubble",
-            "pause_home", "pause_map", "pause_map_index", "pause_map_box", "pause_map_buttons", "pause_brief", "brief_text", "pause_jason_lucia", "pause_progress", "pause_help", "pause_settings", "pause_tabs",
+            "pause_home", "pause_map", "pause_map_index", "pause_map_box", "pause_map_buttons", "pause_brief", "pause_jason_lucia", "pause_progress", "pause_help", "pause_settings", "pause_tabs",
             "help", "instructions", "game_notices", "buttons",
-            "wasted", "mission_failed", "weapon_wheel", "photo_mode",
+            "wasted", "mission_failed", "weapon_wheel", "photo_mode", "place_lookup",
         ]);
-        // each page switch on by default (today's behaviour) but one that replaces another ("Brief text only"),
-        // and every switch the script declares is one of them
+        // each page switch on by default (today's behaviour) but one that replaces another, and every switch
+        // the script declares is one of them
         // (none left over as a card of its own, none covering another)
         let options = v["options"].as_array().unwrap();
         let page_ids: Vec<&serde_json::Value> = groups.iter().flat_map(|g| g["pages"].as_array().unwrap()).collect();

@@ -524,6 +524,8 @@ I18N.add("zh-Hant", {
   "The weapon and item wheel: its tabs, the selected item and its stats.": "武器和物品輪盤：其分頁、所選物品及其屬性。",
   "Photo mode": "拍照模式",
   "The photo mode's panel: its settings and their descriptions.": "拍照模式的面板:各項設定及其說明。",
+  "Looking for a place": "尋找地點",
+  "Looking round for places while driving or walking: the card of the place in view, its actions and the legend.": "駕駛或步行時環顧四周尋找地點:所見地點的卡片、其操作和圖例。",
   // Xbox with the app's own player
   "Xbox (Microsoft's web player)": "Xbox（Microsoft 網頁播放器）",
   "Xbox player": "Xbox 播放器",
@@ -650,4 +652,9 @@ I18N.add("zh-Hant", {
   "Downloading the game pages' reader: {file} ...": "正在下載遊戲頁面辨識器：{file} ...",
   "Game pages' reader ready.": "遊戲頁面辨識器已就緒。",
   "Game pages' reader unavailable: {error}": "無法使用遊戲頁面辨識器：{error}",
+  // Read areas, Game pages: each item's text reader
+  "Text reader": "文字辨識",
+  "System reader (faster)": "系統辨識（較快）",
+  "PaddleOCR (better quality)": "PaddleOCR（品質更好）",
+  "The phone's reader (faster)": "手機辨識（較快）",
 });

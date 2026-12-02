@@ -524,6 +524,8 @@ I18N.add("el", {
   "The weapon and item wheel: its tabs, the selected item and its stats.": "Ο τροχός όπλων και αντικειμένων: οι καρτέλες του, το επιλεγμένο αντικείμενο και τα στατιστικά του.",
   "Photo mode": "Λειτουργία φωτογραφίας",
   "The photo mode's panel: its settings and their descriptions.": "Ο πίνακας της λειτουργίας φωτογραφίας: οι ρυθμίσεις του και οι περιγραφές τους.",
+  "Looking for a place": "Αναζήτηση τοποθεσίας",
+  "Looking round for places while driving or walking: the card of the place in view, its actions and the legend.": "Ψάχνοντας γύρω για τοποθεσίες ενώ οδηγείτε ή περπατάτε: η κάρτα της τοποθεσίας που φαίνεται, οι ενέργειές της και το υπόμνημα.",
   // Xbox with the app's own player
   "Xbox (Microsoft's web player)": "Xbox (web player της Microsoft)",
   "Xbox player": "Xbox player",
@@ -650,4 +652,9 @@ I18N.add("el", {
   "Downloading the game pages' reader: {file} ...": "Λήψη του αναγνώστη σελίδων παιχνιδιού: {file} ...",
   "Game pages' reader ready.": "Ο αναγνώστης σελίδων παιχνιδιού είναι έτοιμος.",
   "Game pages' reader unavailable: {error}": "Ο αναγνώστης σελίδων παιχνιδιού δεν είναι διαθέσιμος: {error}",
+  // Read areas, Game pages: each item's text reader
+  "Text reader": "Αναγνώστης κειμένου",
+  "System reader (faster)": "Αναγνώστης συστήματος (ταχύτερος)",
+  "PaddleOCR (better quality)": "PaddleOCR (καλύτερη ποιότητα)",
+  "The phone's reader (faster)": "Αναγνώστης του τηλεφώνου (ταχύτερος)",
 });

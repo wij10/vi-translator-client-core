@@ -532,6 +532,8 @@ I18N.add("th", {
   "The weapon and item wheel: its tabs, the selected item and its stats.": "วงล้ออาวุธและไอเทม: แท็บ ไอเทมที่เลือก และสถิติของมัน",
   "Photo mode": "โหมดถ่ายภาพ",
   "The photo mode's panel: its settings and their descriptions.": "แผงของโหมดถ่ายภาพ: การตั้งค่าและคำอธิบาย",
+  "Looking for a place": "ค้นหาสถานที่",
+  "Looking round for places while driving or walking: the card of the place in view, its actions and the legend.": "มองหาสถานที่รอบตัวขณะขับรถหรือเดิน: การ์ดของสถานที่ที่มองอยู่ การกระทำของมัน และคำอธิบายปุ่ม",
   // Xbox with the app's own player
   "Xbox (Microsoft's web player)": "Xbox (เว็บเพลเยอร์ของ Microsoft)",
   "Xbox player": "เครื่องเล่น Xbox",
@@ -658,4 +660,9 @@ I18N.add("th", {
   "Downloading the game pages' reader: {file} ...": "กำลังดาวน์โหลดตัวอ่านหน้าเกม: {file} ...",
   "Game pages' reader ready.": "ตัวอ่านหน้าเกมพร้อมแล้ว",
   "Game pages' reader unavailable: {error}": "ใช้ตัวอ่านหน้าเกมไม่ได้: {error}",
+  // Read areas, Game pages: each item's text reader
+  "Text reader": "ตัวอ่านข้อความ",
+  "System reader (faster)": "ตัวอ่านของระบบ (เร็วกว่า)",
+  "PaddleOCR (better quality)": "PaddleOCR (คุณภาพดีกว่า)",
+  "The phone's reader (faster)": "ตัวอ่านของโทรศัพท์ (เร็วกว่า)",
 });

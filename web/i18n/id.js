@@ -524,6 +524,8 @@ I18N.add("id", {
   "The weapon and item wheel: its tabs, the selected item and its stats.": "Roda senjata dan item: tabnya, item yang dipilih, dan statistiknya.",
   "Photo mode": "Mode foto",
   "The photo mode's panel: its settings and their descriptions.": "Panel mode foto: pengaturannya dan penjelasannya.",
+  "Looking for a place": "Mencari tempat",
+  "Looking round for places while driving or walking: the card of the place in view, its actions and the legend.": "Melihat sekeliling untuk mencari tempat saat berkendara atau berjalan: kartu tempat yang terlihat, aksinya, dan legendanya.",
   // Xbox with the app's own player
   "Xbox (Microsoft's web player)": "Xbox (pemutar web Microsoft)",
   "Xbox player": "Pemutar Xbox",
@@ -650,4 +652,9 @@ I18N.add("id", {
   "Downloading the game pages' reader: {file} ...": "Mengunduh pembaca halaman game: {file} ...",
   "Game pages' reader ready.": "Pembaca halaman game siap.",
   "Game pages' reader unavailable: {error}": "Pembaca halaman game tidak tersedia: {error}",
+  // Read areas, Game pages: each item's text reader
+  "Text reader": "Pembaca teks",
+  "System reader (faster)": "Pembaca sistem (lebih cepat)",
+  "PaddleOCR (better quality)": "PaddleOCR (kualitas lebih baik)",
+  "The phone's reader (faster)": "Pembaca ponsel (lebih cepat)",
 });

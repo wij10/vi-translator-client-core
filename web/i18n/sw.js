@@ -524,6 +524,8 @@ I18N.add("sw", {
   "The weapon and item wheel: its tabs, the selected item and its stats.": "Gurudumu la silaha na vitu: vichupo vyake, kitu kilichochaguliwa na takwimu zake.",
   "Photo mode": "Hali ya picha",
   "The photo mode's panel: its settings and their descriptions.": "Paneli ya hali ya picha: mipangilio yake na maelezo yake.",
+  "Looking for a place": "Kutafuta mahali",
+  "Looking round for places while driving or walking: the card of the place in view, its actions and the legend.": "Kutazama huku na huku kutafuta maeneo unapoendesha au kutembea: kadi ya mahali panapoonekana, vitendo vyake na ufunguo wa vitufe.",
   // Xbox with the app's own player
   "Xbox (Microsoft's web player)": "Xbox (kicheza cha wavuti cha Microsoft)",
   "Xbox player": "Kicheza Xbox",
@@ -650,4 +652,9 @@ I18N.add("sw", {
   "Downloading the game pages' reader: {file} ...": "Inapakua kisomaji cha kurasa za mchezo: {file} ...",
   "Game pages' reader ready.": "Kisomaji cha kurasa za mchezo kiko tayari.",
   "Game pages' reader unavailable: {error}": "Kisomaji cha kurasa za mchezo hakipatikani: {error}",
+  // Read areas, Game pages: each item's text reader
+  "Text reader": "Kisomaji cha maandishi",
+  "System reader (faster)": "Kisomaji cha mfumo (haraka zaidi)",
+  "PaddleOCR (better quality)": "PaddleOCR (ubora bora zaidi)",
+  "The phone's reader (faster)": "Kisomaji cha simu (haraka zaidi)",
 });
