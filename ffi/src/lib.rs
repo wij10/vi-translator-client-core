@@ -470,11 +470,18 @@ impl Engine {
                 }
                 let mut reader = engine::start(ctx);
                 for (job, answer) in rx {
-                    let wait = match job {
+                    // (a reading that panics is that reading lost, not the reader: it ended this thread, and the app
+                    // read and translated nothing more until it was started again)
+                    let step = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match job {
                         Job::Frame(f) => reader.step(Input::Frame(&f, &ocr)),
                         Job::Areas { w, h, reads } => reader.step(Input::Areas { w, h, reads }),
                         Job::Nothing => reader.step(Input::Nothing),
-                    };
+                    }));
+                    let wait = step.unwrap_or_else(|p| {
+                        let what = p.downcast_ref::<&str>().map(|s| s.to_string()).or_else(|| p.downcast_ref::<String>().cloned()).unwrap_or_default();
+                        eprintln!("vi-translator: a reading panicked and was skipped: {what}");
+                        std::time::Duration::from_millis(200)
+                    });
                     let _ = answer.send(wait.as_millis() as u64);
                 }
             })
@@ -589,8 +596,10 @@ impl Engine {
         }
         {
             let mut c = self.cfg.lock().unwrap();
-            if c.profile != game {
-                c.profile = game;
+            // (another game: the profile it was last played with, else its built-in one. The same game: the profile
+            // in use stays — a copy of the player's own was put back to the built-in one at every start)
+            if c.game() != game {
+                c.profile = c.game_profiles.get(&game).cloned().unwrap_or(game);
                 c.profile_rev += 1;
             }
         }

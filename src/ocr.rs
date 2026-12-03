@@ -267,6 +267,10 @@ thread_local! {
 pub const OWN_READER_PARTS: [&str; 2] = ["pause_map", "pause_map_box"];
 
 /// The game pages' readers as chosen, by their switch's id.
+/// The iPhone app reads everything with the system's reader unless the player picks PaddleOCR (PaddleOCR there ran
+/// the phones out of memory): its read areas, game pages and their parts alike.
+pub const SYSTEM_BY_DEFAULT: bool = cfg!(target_os = "ios");
+
 pub fn set_page_readers(readers: std::collections::BTreeMap<String, String>) {
     *PAGE_READERS.write().unwrap() = Some(readers);
 }
@@ -366,13 +370,22 @@ impl Ocr {
     /// The reader for a part a page script asks the accurate reader for (the map's place box): the accurate one
     /// unless its page is set to the system's reader.
     pub fn for_asked_part(&self) -> &Ocr {
-        if PART_READER.with(|p| p.get()) == 1 { self } else { self.pages() }
+        match PART_READER.with(|p| p.get()) {
+            1 => self,
+            0 if SYSTEM_BY_DEFAULT => self,
+            _ => self.pages(),
+        }
     }
 
     /// The reader for a part of a page with a switch of its own (the map's objective card, its place box, the
     /// card of a place looked for): PaddleOCR unless that switch is set to the system's reader.
     pub fn for_own_part(&self, part: &str) -> &Ocr {
-        let system = PAGE_READERS.read().unwrap().as_ref().is_some_and(|m| m.get(part).is_some_and(|v| v == "system"));
+        let chosen = PAGE_READERS.read().unwrap().as_ref().and_then(|m| m.get(part).cloned());
+        let system = match chosen.as_deref() {
+            Some("system") => true,
+            Some("paddle") => false,
+            _ => SYSTEM_BY_DEFAULT,
+        };
         if system { self } else { self.pages() }
     }
 
@@ -1997,9 +2010,13 @@ pub fn text_with_icons(c: &Crop, words: &[Word]) -> (String, Vec<String>, Option
 
     // Bright shapes in the gaps between words on each line. "Bright" is relative to the line's own
     // background: GTA's help box is see-through grey, often over lamps or sky.
+    // (a word box can reach past the picture's edge: off the picture reads as black)
     let lum = |x: u32, y: u32| {
-        let i = ((y * c.w + x) * 4) as usize;
-        c.rgba[i].max(c.rgba[i + 1]).max(c.rgba[i + 2])
+        let i = (y as usize * c.w as usize + x as usize) * 4;
+        match (x < c.w, c.rgba.get(i..i + 3)) {
+            (true, Some(p)) => p[0].max(p[1]).max(p[2]),
+            _ => 0,
+        }
     };
     let mut thr_used: u8 = 150;
     let text_boxes: Vec<(u32, u32, u32, u32)> = words.iter().filter(|w| !misread(w)).map(|w| w.rect).collect();
